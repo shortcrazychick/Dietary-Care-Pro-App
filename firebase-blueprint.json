@@ -1,0 +1,246 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated dietary workspace profile for a Google user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Staff or manager display name." },
+        "email": { "type": "string", "description": "Optional user email address." },
+        "facilityName": { "type": "string", "description": "Healthcare facility name." },
+        "activeRole": { "type": "string", "enum": ["MANAGER", "EMPLOYEE"], "description": "Active workspace role." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "facilityName", "activeRole", "createdAt", "updatedAt"]
+    },
+    "TemperatureLog": {
+      "title": "TemperatureLog",
+      "description": "HACCP and Iowa DIA temperature log entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "logType": { "type": "string", "enum": ["REFRIGERATOR", "FREEZER", "COOKING_CCP", "HOT_HOLDING", "COLD_HOLDING"] },
+        "itemOrUnitName": { "type": "string" },
+        "temperatureF": { "type": "number" },
+        "safeMinF": { "type": "number" },
+        "safeMaxF": { "type": "number" },
+        "outOfRange": { "type": "boolean" },
+        "correctiveAction": { "type": "string" },
+        "loggedByStaffName": { "type": "string" },
+        "loggedByStaffId": { "type": "string" },
+        "mealOrShiftPeriod": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "logType", "itemOrUnitName", "temperatureF", "outOfRange", "loggedByStaffName", "loggedByStaffId", "mealOrShiftPeriod", "createdAt", "updatedAt"]
+    },
+    "SanitationLog": {
+      "title": "SanitationLog",
+      "description": "Chemical sanitizer PPM inspection log.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sanitizerType": { "type": "string" },
+        "stationLocation": { "type": "string" },
+        "ppmLevel": { "type": "integer" },
+        "targetMinPpm": { "type": "integer" },
+        "targetMaxPpm": { "type": "integer" },
+        "waterTempF": { "type": "number" },
+        "compliant": { "type": "boolean" },
+        "correctiveAction": { "type": "string" },
+        "loggedByStaffName": { "type": "string" },
+        "loggedByStaffId": { "type": "string" },
+        "shiftPeriod": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "sanitizerType", "stationLocation", "ppmLevel", "targetMinPpm", "targetMaxPpm", "waterTempF", "compliant", "loggedByStaffName", "loggedByStaffId", "shiftPeriod", "createdAt", "updatedAt"]
+    },
+    "DishMachineLog": {
+      "title": "DishMachineLog",
+      "description": "Dish machine wash/rinse temperature and chemical log.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "machineType": { "type": "string" },
+        "washTempF": { "type": "number" },
+        "rinseTempF": { "type": "number" },
+        "sanitizerPpm": { "type": "integer" },
+        "pressurePsi": { "type": "integer" },
+        "thermoLabelPassed": { "type": "boolean" },
+        "compliant": { "type": "boolean" },
+        "correctiveAction": { "type": "string" },
+        "loggedByStaffName": { "type": "string" },
+        "loggedByStaffId": { "type": "string" },
+        "mealService": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "machineType", "washTempF", "rinseTempF", "pressurePsi", "thermoLabelPassed", "compliant", "loggedByStaffName", "loggedByStaffId", "mealService", "createdAt", "updatedAt"]
+    },
+    "CleaningTask": {
+      "title": "CleaningTask",
+      "description": "Kitchen sanitation and cleaning checklist item.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "taskName": { "type": "string" },
+        "area": { "type": "string" },
+        "frequency": { "type": "string", "enum": ["DAILY", "WEEKLY", "MONTHLY", "AS_NEEDED"] },
+        "procedureSummary": { "type": "string" },
+        "chemicalUsed": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "completedByStaffName": { "type": "string" },
+        "assignedEmployeeId": { "type": "string" },
+        "managerSignOff": { "type": "boolean" },
+        "managerSignOffBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "taskName", "area", "frequency", "procedureSummary", "chemicalUsed", "completed", "managerSignOff", "createdAt", "updatedAt"]
+    },
+    "ShiftRequest": {
+      "title": "ShiftRequest",
+      "description": "Time-off and shift pickup request record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "requestType": { "type": "string", "enum": ["TIME_OFF", "OPEN_SHIFT_PICKUP", "SHIFT_SWAP"] },
+        "staffId": { "type": "string" },
+        "staffName": { "type": "string" },
+        "staffRoleTitle": { "type": "string" },
+        "targetDate": { "type": "string" },
+        "shiftDetails": { "type": "string" },
+        "reasonOrNotes": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "DENIED"] },
+        "managerNotes": { "type": "string" },
+        "reviewedByManagerName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "requestType", "staffId", "staffName", "staffRoleTitle", "targetDate", "shiftDetails", "reasonOrNotes", "status", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Team communication message or urgent alert broadcast.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "channel": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string" },
+        "messageText": { "type": "string" },
+        "urgentAlert": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "channel", "senderId", "senderName", "senderRole", "messageText", "urgentAlert", "createdAt", "updatedAt"]
+    },
+    "TeamKudo": {
+      "title": "TeamKudo",
+      "description": "Dietary team recognition kudo and reaction counts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string" },
+        "recipientName": { "type": "string" },
+        "badgeType": { "type": "string" },
+        "messageText": { "type": "string" },
+        "reactionHearts": { "type": "integer" },
+        "reactionClaps": { "type": "integer" },
+        "reactionFires": { "type": "integer" },
+        "reactionStars": { "type": "integer" },
+        "pinnedByManager": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "senderId", "senderName", "senderRole", "recipientName", "badgeType", "messageText", "reactionHearts", "reactionClaps", "reactionFires", "reactionStars", "pinnedByManager", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Editable dietary staff or manager roster profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "staffId": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["MANAGER", "EMPLOYEE"] },
+        "title": { "type": "string" },
+        "pin": { "type": "string" },
+        "avatarId": { "type": "string" },
+        "facilityName": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "address": { "type": "string" },
+        "credentials": { "type": "string" },
+        "education": { "type": "string" },
+        "hireDate": { "type": "string" },
+        "certifications": { "type": "string" },
+        "shiftPreference": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "staffId", "name", "role", "title", "pin", "avatarId", "facilityName", "createdAt", "updatedAt"]
+    },
+    "WorkScheduleDoc": {
+      "title": "WorkScheduleDoc",
+      "description": "Serialized weekly work schedule for a dietary staff member.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "shiftsJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "employeeId", "shiftsJson", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user's dietary workspace profile."
+    },
+    "/users/{userId}/temperature_logs/{logId}": {
+      "schema": { "$ref": "#/entities/TemperatureLog" },
+      "description": "User-scoped food and unit temperature compliance logs."
+    },
+    "/users/{userId}/sanitation_logs/{logId}": {
+      "schema": { "$ref": "#/entities/SanitationLog" },
+      "description": "User-scoped sanitizer PPM logs."
+    },
+    "/users/{userId}/dish_machine_logs/{logId}": {
+      "schema": { "$ref": "#/entities/DishMachineLog" },
+      "description": "User-scoped dish machine sanitation logs."
+    },
+    "/users/{userId}/cleaning_tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/CleaningTask" },
+      "description": "User-scoped cleaning schedule task states and sign-offs."
+    },
+    "/users/{userId}/shift_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ShiftRequest" },
+      "description": "User-scoped shift pickup and PTO requests."
+    },
+    "/users/{userId}/chat_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "User-scoped kitchen chat and urgent broadcast logs."
+    },
+    "/users/{userId}/team_kudos/{kudoId}": {
+      "schema": { "$ref": "#/entities/TeamKudo" },
+      "description": "User-scoped team shout-outs and kudos reactions."
+    },
+    "/users/{userId}/staff_roster/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "User-scoped editable dietary staff and manager roster."
+    },
+    "/users/{userId}/work_schedules/{employeeId}": {
+      "schema": { "$ref": "#/entities/WorkScheduleDoc" },
+      "description": "User-scoped employee weekly work schedules."
+    }
+  }
+}

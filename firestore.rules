@@ -1,0 +1,412 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             data.facilityName is string && data.facilityName.size() >= 1 && data.facilityName.size() <= 150 &&
+             data.activeRole in ['MANAGER', 'EMPLOYEE'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTemperatureLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.logType in ['REFRIGERATOR', 'FREEZER', 'COOKING_CCP', 'HOT_HOLDING', 'COLD_HOLDING'] &&
+             data.itemOrUnitName is string && data.itemOrUnitName.size() >= 1 && data.itemOrUnitName.size() <= 120 &&
+             data.temperatureF is number && data.temperatureF >= -100 && data.temperatureF <= 500 &&
+             (!('safeMinF' in data) || (data.safeMinF is number && data.safeMinF >= -100 && data.safeMinF <= 500)) &&
+             (!('safeMaxF' in data) || (data.safeMaxF is number && data.safeMaxF >= -100 && data.safeMaxF <= 500)) &&
+             data.outOfRange is bool &&
+             (!('correctiveAction' in data) || (data.correctiveAction is string && data.correctiveAction.size() <= 500)) &&
+             data.loggedByStaffName is string && data.loggedByStaffName.size() >= 1 && data.loggedByStaffName.size() <= 100 &&
+             data.loggedByStaffId is string && data.loggedByStaffId.size() >= 1 && data.loggedByStaffId.size() <= 64 &&
+             data.mealOrShiftPeriod is string && data.mealOrShiftPeriod.size() >= 1 && data.mealOrShiftPeriod.size() <= 80 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSanitationLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.sanitizerType is string && data.sanitizerType.size() >= 1 && data.sanitizerType.size() <= 100 &&
+             data.stationLocation is string && data.stationLocation.size() >= 1 && data.stationLocation.size() <= 120 &&
+             data.ppmLevel is int && data.ppmLevel >= 0 && data.ppmLevel <= 10000 &&
+             data.targetMinPpm is int && data.targetMinPpm >= 0 && data.targetMinPpm <= 10000 &&
+             data.targetMaxPpm is int && data.targetMaxPpm >= 0 && data.targetMaxPpm <= 10000 &&
+             data.waterTempF is number && data.waterTempF >= 0 && data.waterTempF <= 250 &&
+             data.compliant is bool &&
+             (!('correctiveAction' in data) || (data.correctiveAction is string && data.correctiveAction.size() <= 500)) &&
+             data.loggedByStaffName is string && data.loggedByStaffName.size() >= 1 && data.loggedByStaffName.size() <= 100 &&
+             data.loggedByStaffId is string && data.loggedByStaffId.size() >= 1 && data.loggedByStaffId.size() <= 64 &&
+             data.shiftPeriod is string && data.shiftPeriod.size() >= 1 && data.shiftPeriod.size() <= 80 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDishMachineLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.machineType is string && data.machineType.size() >= 1 && data.machineType.size() <= 120 &&
+             data.washTempF is number && data.washTempF >= 0 && data.washTempF <= 300 &&
+             data.rinseTempF is number && data.rinseTempF >= 0 && data.rinseTempF <= 300 &&
+             (!('sanitizerPpm' in data) || (data.sanitizerPpm is int && data.sanitizerPpm >= 0 && data.sanitizerPpm <= 10000)) &&
+             data.pressurePsi is int && data.pressurePsi >= 0 && data.pressurePsi <= 200 &&
+             data.thermoLabelPassed is bool &&
+             data.compliant is bool &&
+             (!('correctiveAction' in data) || (data.correctiveAction is string && data.correctiveAction.size() <= 500)) &&
+             data.loggedByStaffName is string && data.loggedByStaffName.size() >= 1 && data.loggedByStaffName.size() <= 100 &&
+             data.loggedByStaffId is string && data.loggedByStaffId.size() >= 1 && data.loggedByStaffId.size() <= 64 &&
+             data.mealService is string && data.mealService.size() >= 1 && data.mealService.size() <= 80 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCleaningTask(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.taskName is string && data.taskName.size() >= 1 && data.taskName.size() <= 160 &&
+             data.area is string && data.area.size() >= 1 && data.area.size() <= 100 &&
+             data.frequency in ['DAILY', 'WEEKLY', 'MONTHLY', 'AS_NEEDED'] &&
+             data.procedureSummary is string && data.procedureSummary.size() >= 1 && data.procedureSummary.size() <= 600 &&
+             data.chemicalUsed is string && data.chemicalUsed.size() >= 1 && data.chemicalUsed.size() <= 120 &&
+             data.completed is bool &&
+             (!('completedByStaffName' in data) || (data.completedByStaffName is string && data.completedByStaffName.size() <= 100)) &&
+             (!('assignedEmployeeId' in data) || (data.assignedEmployeeId is string && data.assignedEmployeeId.size() <= 64)) &&
+             data.managerSignOff is bool &&
+             (!('managerSignOffBy' in data) || (data.managerSignOffBy is string && data.managerSignOffBy.size() <= 100)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidShiftRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.requestType in ['TIME_OFF', 'OPEN_SHIFT_PICKUP', 'SHIFT_SWAP'] &&
+             data.staffId is string && data.staffId.size() >= 1 && data.staffId.size() <= 64 &&
+             data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 100 &&
+             data.staffRoleTitle is string && data.staffRoleTitle.size() >= 1 && data.staffRoleTitle.size() <= 100 &&
+             data.targetDate is string && data.targetDate.size() >= 1 && data.targetDate.size() <= 60 &&
+             data.shiftDetails is string && data.shiftDetails.size() >= 1 && data.shiftDetails.size() <= 200 &&
+             data.reasonOrNotes is string && data.reasonOrNotes.size() >= 1 && data.reasonOrNotes.size() <= 500 &&
+             data.status in ['PENDING', 'APPROVED', 'DENIED'] &&
+             (!('managerNotes' in data) || (data.managerNotes is string && data.managerNotes.size() <= 500)) &&
+             (!('reviewedByManagerName' in data) || (data.reviewedByManagerName is string && data.reviewedByManagerName.size() <= 100)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.channel is string && data.channel.size() >= 1 && data.channel.size() <= 80 &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 64 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+             data.senderRole is string && data.senderRole.size() >= 1 && data.senderRole.size() <= 100 &&
+             data.messageText is string && data.messageText.size() >= 1 && data.messageText.size() <= 1000 &&
+             data.urgentAlert is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTeamKudo(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 64 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+             data.senderRole is string && data.senderRole.size() >= 1 && data.senderRole.size() <= 100 &&
+             data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 100 &&
+             data.badgeType is string && data.badgeType.size() >= 1 && data.badgeType.size() <= 64 &&
+             data.messageText is string && data.messageText.size() >= 1 && data.messageText.size() <= 600 &&
+             data.reactionHearts is int && data.reactionHearts >= 0 && data.reactionHearts <= 1000000 &&
+             data.reactionClaps is int && data.reactionClaps >= 0 && data.reactionClaps <= 1000000 &&
+             data.reactionFires is int && data.reactionFires >= 0 && data.reactionFires <= 1000000 &&
+             data.reactionStars is int && data.reactionStars >= 0 && data.reactionStars <= 1000000 &&
+             data.pinnedByManager is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStaffMember(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.staffId is string && data.staffId.size() >= 1 && data.staffId.size() <= 64 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.role in ['MANAGER', 'EMPLOYEE'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.pin is string && data.pin.size() >= 4 && data.pin.size() <= 6 &&
+             data.avatarId is string && data.avatarId.size() >= 1 && data.avatarId.size() <= 64 &&
+             data.facilityName is string && data.facilityName.size() >= 1 && data.facilityName.size() <= 150 &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+             (!('credentials' in data) || (data.credentials is string && data.credentials.size() <= 300)) &&
+             (!('education' in data) || (data.education is string && data.education.size() <= 300)) &&
+             (!('hireDate' in data) || (data.hireDate is string && data.hireDate.size() <= 40)) &&
+             (!('certifications' in data) || (data.certifications is string && data.certifications.size() <= 500)) &&
+             (!('shiftPreference' in data) || (data.shiftPreference is string && data.shiftPreference.size() <= 150)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkScheduleDoc(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.employeeId is string && data.employeeId.size() >= 1 && data.employeeId.size() <= 64 &&
+             data.shiftsJson is string && data.shiftsJson.size() >= 2 && data.shiftsJson.size() <= 16000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // User Workspace Profile (PII isolated strictly to owning UID)
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'facilityName', 'activeRole', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'facilityName', 'activeRole', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'facilityName', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['activeRole', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // 1. Temperature Logs
+      match /temperature_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'logType', 'itemOrUnitName', 'temperatureF', 'outOfRange', 'loggedByStaffName', 'loggedByStaffId', 'mealOrShiftPeriod', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'logType', 'itemOrUnitName', 'temperatureF', 'safeMinF', 'safeMaxF', 'outOfRange', 'correctiveAction', 'loggedByStaffName', 'loggedByStaffId', 'mealOrShiftPeriod', 'createdAt', 'updatedAt']) &&
+                         isValidTemperatureLog(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         isValidTemperatureLog(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['itemOrUnitName', 'temperatureF', 'outOfRange', 'correctiveAction', 'mealOrShiftPeriod', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      // 2. Sanitation PPM Logs
+      match /sanitation_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'sanitizerType', 'stationLocation', 'ppmLevel', 'targetMinPpm', 'targetMaxPpm', 'waterTempF', 'compliant', 'loggedByStaffName', 'loggedByStaffId', 'shiftPeriod', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'sanitizerType', 'stationLocation', 'ppmLevel', 'targetMinPpm', 'targetMaxPpm', 'waterTempF', 'compliant', 'correctiveAction', 'loggedByStaffName', 'loggedByStaffId', 'shiftPeriod', 'createdAt', 'updatedAt']) &&
+                         isValidSanitationLog(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         isValidSanitationLog(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['stationLocation', 'ppmLevel', 'waterTempF', 'compliant', 'correctiveAction', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      // 3. Dish Machine Logs
+      match /dish_machine_logs/{logId} {
+        allow get: if isOwner(userId) && isValidId(logId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'machineType', 'washTempF', 'rinseTempF', 'pressurePsi', 'thermoLabelPassed', 'compliant', 'loggedByStaffName', 'loggedByStaffId', 'mealService', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'machineType', 'washTempF', 'rinseTempF', 'sanitizerPpm', 'pressurePsi', 'thermoLabelPassed', 'compliant', 'correctiveAction', 'loggedByStaffName', 'loggedByStaffId', 'mealService', 'createdAt', 'updatedAt']) &&
+                         isValidDishMachineLog(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(logId) &&
+                         isValidDishMachineLog(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['washTempF', 'rinseTempF', 'sanitizerPpm', 'pressurePsi', 'thermoLabelPassed', 'compliant', 'correctiveAction', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      // 4. Cleaning Tasks
+      match /cleaning_tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(taskId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'taskName', 'area', 'frequency', 'procedureSummary', 'chemicalUsed', 'completed', 'managerSignOff', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'taskName', 'area', 'frequency', 'procedureSummary', 'chemicalUsed', 'completed', 'completedByStaffName', 'assignedEmployeeId', 'managerSignOff', 'managerSignOffBy', 'createdAt', 'updatedAt']) &&
+                         isValidCleaningTask(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(taskId) &&
+                         isValidCleaningTask(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'completedByStaffName', 'managerSignOff', 'managerSignOffBy', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['taskName', 'area', 'frequency', 'procedureSummary', 'chemicalUsed', 'assignedEmployeeId', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(taskId);
+      }
+
+      // 5. Shift Requests (with terminal state locking once APPROVED or DENIED)
+      match /shift_requests/{requestId} {
+        allow get: if isOwner(userId) && isValidId(requestId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(requestId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'requestType', 'staffId', 'staffName', 'staffRoleTitle', 'targetDate', 'shiftDetails', 'reasonOrNotes', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'requestType', 'staffId', 'staffName', 'staffRoleTitle', 'targetDate', 'shiftDetails', 'reasonOrNotes', 'status', 'managerNotes', 'reviewedByManagerName', 'createdAt', 'updatedAt']) &&
+                         isValidShiftRequest(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(requestId) &&
+                         isValidShiftRequest(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         existing().status == 'PENDING' &&
+                         incoming().status in ['APPROVED', 'DENIED'] &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'managerNotes', 'reviewedByManagerName', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(requestId);
+      }
+
+      // 6. Chat Messages & Urgent Alerts
+      match /chat_messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(messageId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'channel', 'senderId', 'senderName', 'senderRole', 'messageText', 'urgentAlert', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'channel', 'senderId', 'senderName', 'senderRole', 'messageText', 'urgentAlert', 'createdAt', 'updatedAt']) &&
+                         isValidChatMessage(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+
+      // 7. Team Kudos
+      match /team_kudos/{kudoId} {
+        allow get: if isOwner(userId) && isValidId(kudoId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(kudoId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'senderId', 'senderName', 'senderRole', 'recipientName', 'badgeType', 'messageText', 'reactionHearts', 'reactionClaps', 'reactionFires', 'reactionStars', 'pinnedByManager', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'senderId', 'senderName', 'senderRole', 'recipientName', 'badgeType', 'messageText', 'reactionHearts', 'reactionClaps', 'reactionFires', 'reactionStars', 'pinnedByManager', 'createdAt', 'updatedAt']) &&
+                         isValidTeamKudo(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(kudoId) &&
+                         isValidTeamKudo(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['reactionHearts', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['reactionClaps', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['reactionFires', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['reactionStars', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['pinnedByManager', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(kudoId);
+      }
+
+      // 8. Editable Staff Roster
+      match /staff_roster/{staffId} {
+        allow get: if isOwner(userId) && isValidId(staffId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(staffId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'staffId', 'name', 'role', 'title', 'pin', 'avatarId', 'facilityName', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'staffId', 'name', 'role', 'title', 'pin', 'avatarId', 'facilityName', 'phone', 'email', 'address', 'credentials', 'education', 'hireDate', 'certifications', 'shiftPreference', 'createdAt', 'updatedAt']) &&
+                         isValidStaffMember(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(staffId) &&
+                         isValidStaffMember(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'title', 'pin', 'avatarId', 'facilityName', 'phone', 'email', 'address', 'credentials', 'education', 'certifications', 'shiftPreference', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(staffId);
+      }
+
+      // 9. Employee Weekly Work Schedules
+      match /work_schedules/{employeeId} {
+        allow get: if isOwner(userId) && isValidId(employeeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(employeeId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'employeeId', 'shiftsJson', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'employeeId', 'shiftsJson', 'createdAt', 'updatedAt']) &&
+                         isValidWorkScheduleDoc(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(employeeId) &&
+                         isValidWorkScheduleDoc(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['shiftsJson', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(employeeId);
+      }
+    }
+  }
+}
