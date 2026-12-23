@@ -414,8 +414,9 @@ private fun DrawScope.drawTartanPlaidPattern(
     accentWeft: Color,
     sparkleColor: Color
 ) {
-    // Bold Flat Black Base with Dark Tartan Plaid Weave
+    // Soft White-Blended Gray-Teal Base with Tartan Plaid Weave
     drawRect(color = DietaryFlatBlackBg)
+    drawRect(color = Color.White.copy(alpha = 0.14f))
 
     val step = 72.dp.toPx()
     val bandWidth = 28.dp.toPx()
@@ -488,6 +489,7 @@ private fun DrawScope.drawTartanPlaidPattern(
 
 private fun DrawScope.drawGinghamPattern() {
     drawRect(color = DietaryFlatBlackBg)
+    drawRect(color = Color.White.copy(alpha = 0.14f))
     val checkSize = 36.dp.toPx()
     var col = 0
     var x = 0f
@@ -515,6 +517,7 @@ private fun DrawScope.drawGinghamPattern() {
 
 private fun DrawScope.drawConfettiPattern() {
     drawRect(color = DietaryFlatBlackBg)
+    drawRect(color = Color.White.copy(alpha = 0.14f))
     val colors = listOf(
         Color(0xFFFBBF24).copy(alpha = 0.28f), // gold
         Color(0xFF1DBAD3).copy(alpha = 0.28f), // teal blue
@@ -557,6 +560,7 @@ private fun DrawScope.drawConfettiPattern() {
 
 private fun DrawScope.drawHoneycombPattern() {
     drawRect(color = DietaryFlatBlackBg)
+    drawRect(color = Color.White.copy(alpha = 0.14f))
     val r = 26.dp.toPx()
     val dx = r * 1.5f
     val dy = r * 1.732f
@@ -587,6 +591,7 @@ private fun DrawScope.drawHoneycombPattern() {
 
 private fun DrawScope.drawWavesPattern() {
     drawRect(color = DietaryFlatBlackBg)
+    drawRect(color = Color.White.copy(alpha = 0.14f))
     val waveSpacing = 36.dp.toPx()
     var y = 20f
     var waveIdx = 0
@@ -611,6 +616,7 @@ private fun DrawScope.drawWavesPattern() {
 
 private fun DrawScope.drawChevronsPattern() {
     drawRect(color = DietaryFlatBlackBg)
+    drawRect(color = Color.White.copy(alpha = 0.14f))
     val w = 48.dp.toPx()
     val h = 18.dp.toPx()
     var y = 0f
@@ -637,6 +643,7 @@ private fun DrawScope.drawChevronsPattern() {
 
 private fun DrawScope.drawTerrazzoPattern() {
     drawRect(color = DietaryFlatBlackBg)
+    drawRect(color = Color.White.copy(alpha = 0.14f))
     val colors = listOf(
         Color(0xFFFF7588).copy(alpha = 0.24f), // salmon pink
         Color(0xFF334155).copy(alpha = 0.35f), // steel

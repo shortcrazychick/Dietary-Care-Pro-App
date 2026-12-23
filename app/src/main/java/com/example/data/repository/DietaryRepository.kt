@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.absoluteValue
@@ -168,6 +169,18 @@ class DietaryRepository(
                     prefs.edit().putBoolean(PREF_CLEARED_SEEDED_DISH_LOGS_V1, true).apply()
                 }
             }
+            if (!prefs.getBoolean(PREF_CLEARED_SEEDED_SHIFT_COVERAGE_V1, false)) {
+                dao.clearSeededShiftCoverageMessages()
+                if (remote == null) {
+                    prefs.edit().putBoolean(PREF_CLEARED_SEEDED_SHIFT_COVERAGE_V1, true).apply()
+                }
+            }
+            if (!prefs.getBoolean(PREF_RESET_ALL_PINS_TO_1234_V1, false)) {
+                dao.resetAllPinsTo1234()
+                if (remote == null) {
+                    prefs.edit().putBoolean(PREF_RESET_ALL_PINS_TO_1234_V1, true).apply()
+                }
+            }
             val separateAdmin = PreloadedData.users.firstOrNull { it.id == "admin_account" }
             if (separateAdmin != null && dao.getUserById(separateAdmin.id) == null) {
                 dao.insertUser(separateAdmin)
@@ -181,6 +194,7 @@ class DietaryRepository(
             val defaultMgr = dao.getUserById("mgr_sarah") ?: PreloadedData.users.first()
             _currentUser.value = defaultMgr
             _selectedBackgroundPattern.value = loadUserBackgroundPattern(defaultMgr.id)
+            loadWebinarsForUser(defaultMgr.id)
 
             if (remote != null) {
                 val seedResult = remote.ensureWorkspaceSeeded(
@@ -246,11 +260,21 @@ class DietaryRepository(
                         prefs.edit().putBoolean(PREF_CLEARED_SEEDED_DISH_LOGS_V1, true).apply()
                     }
                 }
+                if (!prefs.getBoolean(PREF_CLEARED_SEEDED_SHIFT_COVERAGE_V1, false)) {
+                    remote.clearSeededShiftCoverageMessages().onSuccess {
+                        prefs.edit().putBoolean(PREF_CLEARED_SEEDED_SHIFT_COVERAGE_V1, true).apply()
+                    }
+                }
                 if (!prefs.getBoolean(PREF_ADDED_SEPARATE_ADMIN_V1, false) && separateAdmin != null) {
                     remote.ensureStaffMemberExists(
                         separateAdmin.copy(facilityName = defaultMgr.facilityName)
                     ).onSuccess {
                         prefs.edit().putBoolean(PREF_ADDED_SEPARATE_ADMIN_V1, true).apply()
+                    }
+                }
+                if (!prefs.getBoolean(PREF_RESET_ALL_PINS_TO_1234_V1, false)) {
+                    remote.resetAllStaffPinsTo1234().onSuccess {
+                        prefs.edit().putBoolean(PREF_RESET_ALL_PINS_TO_1234_V1, true).apply()
                     }
                 }
                 startFirestoreObservers(remote)
@@ -520,6 +544,7 @@ class DietaryRepository(
     fun switchActiveUser(user: UserAccount) {
         _currentUser.value = user
         _selectedBackgroundPattern.value = loadUserBackgroundPattern(user.id)
+        loadWebinarsForUser(user.id)
         if (remote != null) {
             repoScope.launch {
                 remote.updateActiveRole(user.role).onFailure {
@@ -538,6 +563,13 @@ class DietaryRepository(
     fun loadUserBackgroundPattern(userId: String): ModernPattern {
         val stored = prefs.getString("$PREF_BG_PATTERN_PREFIX$userId", null)
         return ModernPattern.values().firstOrNull { it.name == stored } ?: ModernPattern.PLAID
+    }
+
+    fun hasCompletedPinSetup(userId: String): Boolean =
+        prefs.getBoolean("$PREF_CUSTOM_PIN_SET_PREFIX$userId", false)
+
+    fun markPinSetupCompleted(userId: String) {
+        prefs.edit().putBoolean("$PREF_CUSTOM_PIN_SET_PREFIX$userId", true).apply()
     }
 
     suspend fun updateCurrentUser(updatedUser: UserAccount) {
@@ -590,7 +622,7 @@ class DietaryRepository(
             name = name.trim().ifBlank { "Employee $existingCount" },
             role = UserRole.EMPLOYEE,
             title = title.trim().ifBlank { "Dietary Aide" },
-            pin = pin.filter { it.isDigit() }.take(6).ifBlank { "5566" }.padEnd(4, '0'),
+            pin = pin.filter { it.isDigit() }.take(6).ifBlank { "1234" }.padEnd(4, '0'),
             avatarId = "avatar_aide",
             facilityName = currentFacility,
             email = "employee$existingCount@facilityhealth.org",
@@ -610,6 +642,60 @@ class DietaryRepository(
         remote?.createStaffMember(newEmp)?.onFailure {
             _syncErrors.tryEmit(it.localizedMessage ?: "Failed to add employee")
         }
+    }
+
+    suspend fun registerAccountWithEmailPassword(
+        name: String,
+        email: String,
+        password: String
+    ): Result<Employee> {
+        val cleanName = name.trim()
+        val cleanEmail = email.trim().lowercase()
+        val cleanPassword = password.trim()
+        if (cleanName.isBlank()) {
+            return Result.failure(IllegalArgumentException("Please enter your full name."))
+        }
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@") || !cleanEmail.contains(".")) {
+            return Result.failure(IllegalArgumentException("Please enter a valid email address."))
+        }
+        if (cleanPassword.length < 6) {
+            return Result.failure(IllegalArgumentException("Password must be at least 6 characters."))
+        }
+        val localUsers = dao.getAllUsers().first()
+        val allKnown = (localUsers + _remoteUsers.value.orEmpty()).distinctBy { it.id }
+        if (allKnown.any { it.email.trim().equals(cleanEmail, ignoreCase = true) }) {
+            return Result.failure(IllegalArgumentException("An account with this email already exists."))
+        }
+        val currentFacility = _currentUser.value?.facilityName ?: "[enter facility name here]"
+        val newEmp = Employee(
+            id = "emp_${System.currentTimeMillis()}",
+            name = cleanName,
+            role = UserRole.EMPLOYEE,
+            title = "Dietary Staff",
+            pin = "1234",
+            password = cleanPassword,
+            avatarId = "avatar_aide",
+            facilityName = currentFacility,
+            email = cleanEmail,
+            shiftPreference = "Day Shift (6:00 AM - 2:30 PM)"
+        )
+        val defaultSchedule = listOf(
+            WorkScheduleItem("Monday", "Week 1", newEmp.shiftPreference, "Dietary Line"),
+            WorkScheduleItem("Tuesday", "Week 1", newEmp.shiftPreference, "Dietary Line"),
+            WorkScheduleItem("Wednesday", "Week 1", newEmp.shiftPreference, "Dietary Line"),
+            WorkScheduleItem("Thursday", "Week 1", "OFF", "Scheduled Rest Day", isOff = true),
+            WorkScheduleItem("Friday", "Week 1", newEmp.shiftPreference, "Dietary Line"),
+            WorkScheduleItem("Saturday", "Week 1", newEmp.shiftPreference, "Weekend Tray Line"),
+            WorkScheduleItem("Sunday", "Week 1", "OFF", "Scheduled Rest Day", isOff = true)
+        )
+        dao.insertEmployee(newEmp)
+        _remoteUsers.value = _remoteUsers.value?.let { it + newEmp }
+        updateEmployeeSchedule(newEmp.id, defaultSchedule)
+        // Only non-sensitive profile metadata is synced; password stays local-only in Room.
+        remote?.createStaffMember(newEmp)?.onFailure {
+            _syncErrors.tryEmit(it.localizedMessage ?: "Failed to sync new account to cloud")
+        }
+        return Result.success(newEmp)
     }
 
     fun getAllUsers(): Flow<List<UserAccount>> =
@@ -1024,21 +1110,102 @@ class DietaryRepository(
         }
     }
 
+    private fun webinarPrefKey(userId: String, webinarId: String, field: String): String =
+        "webinar_${userId}_${webinarId}_$field"
+
+    private fun loadWebinarsForUser(userId: String) {
+        _onlineWebinars.value = PreloadedData.sampleWebinars.map { base ->
+            val watched = prefs.getBoolean(webinarPrefKey(userId, base.id, "watched"), base.isWatched)
+            val completed = prefs.getBoolean(webinarPrefKey(userId, base.id, "completed"), base.isCompleted)
+            val passed = prefs.getBoolean(webinarPrefKey(userId, base.id, "passed"), base.quizPassed)
+            val scoreVal = prefs.getInt(webinarPrefKey(userId, base.id, "score"), -1)
+            val compDate = prefs.getString(webinarPrefKey(userId, base.id, "date"), base.completionDate)
+            val cert = prefs.getString(webinarPrefKey(userId, base.id, "cert"), base.certificateNumber)
+            base.copy(
+                isWatched = watched || completed,
+                isCompleted = completed,
+                quizPassed = passed,
+                quizScorePercent = if (scoreVal >= 0) scoreVal else base.quizScorePercent,
+                completionDate = compDate,
+                certificateNumber = cert
+            )
+        }
+    }
+
+    private fun persistWebinarState(userId: String, webinar: WebinarTraining) {
+        prefs.edit()
+            .putBoolean(webinarPrefKey(userId, webinar.id, "watched"), webinar.isWatched)
+            .putBoolean(webinarPrefKey(userId, webinar.id, "completed"), webinar.isCompleted)
+            .putBoolean(webinarPrefKey(userId, webinar.id, "passed"), webinar.quizPassed)
+            .putInt(webinarPrefKey(userId, webinar.id, "score"), webinar.quizScorePercent ?: -1)
+            .putString(webinarPrefKey(userId, webinar.id, "date"), webinar.completionDate)
+            .putString(webinarPrefKey(userId, webinar.id, "cert"), webinar.certificateNumber)
+            .apply()
+    }
+
     fun updateWebinar(updated: WebinarTraining) {
+        val userId = _currentUser.value?.id ?: "default"
         _onlineWebinars.value = _onlineWebinars.value.map {
-            if (it.id == updated.id) updated else it
+            if (it.id == updated.id) {
+                persistWebinarState(userId, updated)
+                updated
+            } else it
+        }
+    }
+
+    fun markWebinarWatched(webinarId: String) {
+        val userId = _currentUser.value?.id ?: "default"
+        _onlineWebinars.value = _onlineWebinars.value.map { w ->
+            if (w.id == webinarId && !w.isWatched) {
+                val updated = w.copy(isWatched = true)
+                persistWebinarState(userId, updated)
+                updated
+            } else w
+        }
+    }
+
+    fun recordWebinarQuizResult(webinarId: String, scorePercent: Int, passed: Boolean) {
+        val userId = _currentUser.value?.id ?: "default"
+        val todayLabel = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.US)
+            .format(java.util.Date())
+        _onlineWebinars.value = _onlineWebinars.value.map { w ->
+            if (w.id == webinarId) {
+                val updated = if (passed) {
+                    w.copy(
+                        isWatched = true,
+                        quizScorePercent = scorePercent,
+                        quizPassed = true,
+                        isCompleted = true,
+                        completionDate = todayLabel,
+                        certificateNumber = w.certificateNumber ?: "CERT-${System.currentTimeMillis().toString().takeLast(6)}"
+                    )
+                } else {
+                    w.copy(
+                        isWatched = true,
+                        quizScorePercent = scorePercent
+                    )
+                }
+                persistWebinarState(userId, updated)
+                updated
+            } else w
         }
     }
 
     fun toggleWebinarComplete(webinarId: String) {
+        val userId = _currentUser.value?.id ?: "default"
+        val todayLabel = java.text.SimpleDateFormat("MMM dd, yyyy", java.util.Locale.US)
+            .format(java.util.Date())
         _onlineWebinars.value = _onlineWebinars.value.map { w ->
             if (w.id == webinarId) {
                 val newStatus = !w.isCompleted
-                w.copy(
+                val updated = w.copy(
                     isCompleted = newStatus,
-                    completionDate = if (newStatus) "Nov 10, 2026" else null,
+                    isWatched = if (newStatus) true else w.isWatched,
+                    completionDate = if (newStatus) todayLabel else null,
                     certificateNumber = if (newStatus) "CERT-${System.currentTimeMillis().toString().takeLast(6)}" else null
                 )
+                persistWebinarState(userId, updated)
+                updated
             } else w
         }
     }
@@ -1159,7 +1326,10 @@ class DietaryRepository(
         private const val PREF_CLEARED_SEEDED_SHIFT_REQUESTS_V1 = "cleared_seeded_shift_requests_v1"
         private const val PREF_CLEARED_SEEDED_OPEN_SHIFTS_V1 = "cleared_seeded_open_shifts_v1"
         private const val PREF_CLEARED_SEEDED_DISH_LOGS_V1 = "cleared_seeded_dish_logs_v1"
+        private const val PREF_CLEARED_SEEDED_SHIFT_COVERAGE_V1 = "cleared_seeded_shift_coverage_v1"
         private const val PREF_ADDED_SEPARATE_ADMIN_V1 = "added_separate_admin_v1"
+        private const val PREF_RESET_ALL_PINS_TO_1234_V1 = "reset_all_pins_to_1234_v1"
+        private const val PREF_CUSTOM_PIN_SET_PREFIX = "custom_pin_set_"
         private const val PREF_ACCESS_POLICY_JSON = "access_policy_json_v1"
         private const val PREF_BG_PATTERN_PREFIX = "bg_pattern_"
 

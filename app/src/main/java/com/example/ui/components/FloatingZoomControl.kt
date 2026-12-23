@@ -61,9 +61,11 @@ import com.example.ui.theme.DietaryTealAccent
 import com.example.ui.theme.TranslucentTealBlue
 import kotlin.math.roundToInt
 
+const val DEFAULT_FONT_ZOOM_SCALE = 13f / 12f
+
 /**
  * Draggable Floating Font Zoom Widget allowing instant scaling from 10pt to 21pt (0.85x to 1.75x of 12pt base).
- * Keeps its own chrome at standard 1.0x UI density so zoom controls remain easy to tap at all zoom levels.
+ * Default zoom is 13pt (13f / 12f). Keeps its own chrome at standard 1.0x UI density so zoom controls remain easy to tap at all zoom levels.
  */
 @Composable
 fun FloatingZoomControl(
@@ -216,7 +218,7 @@ fun FloatingZoomControl(
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(TranslucentTealBlue)
                                     .border(1.dp, DietaryTealAccent, RoundedCornerShape(10.dp))
-                                    .clickable { onZoomChange(1.0f) }
+                                    .clickable { onZoomChange(DEFAULT_FONT_ZOOM_SCALE) }
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                                     .testTag("zoom_reset_btn")
                             ) {
@@ -229,7 +231,7 @@ fun FloatingZoomControl(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = "Reset 12pt",
+                                        text = "Reset 13pt",
                                         fontFamily = CondensedArialFamily,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,

@@ -160,7 +160,7 @@ data class FsStaffMember(
     val name: String = "",
     val role: String = "EMPLOYEE",
     val title: String = "",
-    val pin: String = "2233",
+    val pin: String = "1234",
     val avatarId: String = "avatar_cook",
     val facilityName: String = "",
     val phone: String? = null,

@@ -63,6 +63,10 @@ class DietaryViewModel(
     private val _isDepartmentLoggedIn = MutableStateFlow(false)
     val isDepartmentLoggedIn: StateFlow<Boolean> = _isDepartmentLoggedIn.asStateFlow()
 
+    // Automatic prompt to set a personal PIN on login until completed
+    private val _showSetPinPrompt = MutableStateFlow(false)
+    val showSetPinPrompt: StateFlow<Boolean> = _showSetPinPrompt.asStateFlow()
+
     // Current Screen
     private val _currentScreen = MutableStateFlow(AppScreen.DASHBOARD)
     val currentScreen: StateFlow<AppScreen> = _currentScreen.asStateFlow()
@@ -165,18 +169,38 @@ class DietaryViewModel(
     fun loginToDepartment(user: UserAccount) {
         repository.switchActiveUser(user)
         backStack.clear()
-        _currentScreen.value = if (user.role == UserRole.MANAGER) {
-            AppScreen.DASHBOARD
-        } else {
-            AppScreen.DASHBOARD
-        }
+        _currentScreen.value = AppScreen.DASHBOARD
+        _showSetPinPrompt.value = !repository.hasCompletedPinSetup(user.id)
         _isDepartmentLoggedIn.value = true
         showFeedback("Signed in as ${user.name} (${when { user.id == "admin_account" -> "Admin Access"; user.role == UserRole.MANAGER -> "Manager Access"; else -> "Employee Access" }})")
+    }
+
+    fun dismissSetPinPrompt() {
+        _showSetPinPrompt.value = false
+    }
+
+    fun signUpWithEmailPassword(
+        name: String,
+        email: String,
+        password: String,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = repository.registerAccountWithEmailPassword(name, email, password)
+            result.onSuccess { newEmployee ->
+                loginToDepartment(newEmployee)
+            }.onFailure { err ->
+                val message = err.localizedMessage ?: "Unable to create account."
+                onError(message)
+                showFeedback(message)
+            }
+        }
     }
 
     fun logoutDepartmentRole() {
         backStack.clear()
         _currentScreen.value = AppScreen.DASHBOARD
+        _showSetPinPrompt.value = false
         _isDepartmentLoggedIn.value = false
     }
 
@@ -465,9 +489,12 @@ class DietaryViewModel(
 
     fun updatePin(newPin: String) {
         val user = currentUser.value ?: return
-        if (newPin.length in 4..6) {
+        val cleanPin = newPin.filter { it.isDigit() }
+        if (cleanPin.length in 4..6) {
             viewModelScope.launch {
-                repository.updateCurrentUser(user.copy(pin = newPin))
+                repository.updateCurrentUser(user.copy(pin = cleanPin))
+                repository.markPinSetupCompleted(user.id)
+                _showSetPinPrompt.value = false
                 showFeedback("Security PIN updated.")
             }
         } else {
@@ -800,6 +827,19 @@ class DietaryViewModel(
     fun toggleWebinarComplete(webinarId: String) {
         repository.toggleWebinarComplete(webinarId)
         showFeedback("Webinar completion status updated.")
+    }
+
+    fun markWebinarWatched(webinarId: String) {
+        repository.markWebinarWatched(webinarId)
+        showFeedback("Webinar viewed! Quiz unlocked.")
+    }
+
+    fun recordWebinarQuizResult(webinarId: String, scorePercent: Int, passed: Boolean) {
+        repository.recordWebinarQuizResult(webinarId, scorePercent, passed)
+        showFeedback(
+            if (passed) "Quiz passed ($scorePercent%)! Certificate saved."
+            else "Quiz score: $scorePercent%. Review and retake to pass (70%+)."
+        )
     }
 
     // Team Kudos Actions

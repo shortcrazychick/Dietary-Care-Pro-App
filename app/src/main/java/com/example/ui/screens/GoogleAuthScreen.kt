@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,23 +19,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,6 +57,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,6 +69,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.example.R
+import com.example.ui.components.DietaryCarbonTabRow
 import com.example.ui.theme.CarbonSteelBorder
 import com.example.ui.theme.ComplianceAlertRed
 import com.example.ui.theme.ComplianceAlertRedBg
@@ -69,6 +84,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
@@ -219,6 +235,29 @@ fun GoogleAuthScreen(
     var isCheckingAutoSignIn by remember { mutableStateOf(true) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var authTabIndex by remember { mutableIntStateOf(0) } // 0 = Sign In, 1 = Sign Up
+    var emailInput by remember { mutableStateOf("") }
+    var passwordInput by remember { mutableStateOf("") }
+    var confirmPasswordInput by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var showConfirmPassword by remember { mutableStateOf(false) }
+
+    fun friendlyAuthError(err: Exception): String {
+        val code = (err as? FirebaseAuthException)?.errorCode.orEmpty()
+        return when (code) {
+            "ERROR_OPERATION_NOT_ALLOWED" ->
+                "Email/Password sign-in is not enabled in Firebase Authentication yet. Please use Google Sign-In or enable Email/Password in Firebase Console."
+            "ERROR_EMAIL_ALREADY_IN_USE" ->
+                "An account with this email address already exists. Switch to Sign In instead."
+            "ERROR_INVALID_EMAIL" ->
+                "Please enter a valid email address."
+            "ERROR_WEAK_PASSWORD" ->
+                "Password is too weak. Use at least 6 characters."
+            "ERROR_WRONG_PASSWORD", "ERROR_USER_NOT_FOUND", "ERROR_INVALID_CREDENTIAL" ->
+                "Incorrect email address or password."
+            else -> err.localizedMessage ?: "Authentication failed. Please try again."
+        }
+    }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -239,7 +278,7 @@ fun GoogleAuthScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(DietaryFlatBlackBg)
-            .padding(24.dp)
+            .padding(20.dp)
             .testTag("google_auth_screen"),
         contentAlignment = Alignment.Center
     ) {
@@ -254,116 +293,294 @@ fun GoogleAuthScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(
+                Column(
                     modifier = Modifier
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(DietaryTealPrimary),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Restaurant,
-                        contentDescription = "DietaryCare Pro logo",
-                        tint = Color.White,
-                        modifier = Modifier.size(36.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(CircleShape)
+                            .background(DietaryTealPrimary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Restaurant,
+                            contentDescription = "DietaryCare Pro logo",
+                            tint = Color.White,
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "DietaryCare Pro",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = DietarySalmonPink
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Compliance & Kitchen Operations",
+                        fontSize = 13.sp,
+                        color = DietaryTealAccent,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Sign in or create an account with your email and password, or continue with Google to sync your facility workspace.",
+                        fontSize = 12.sp,
+                        color = DietaryOnFlatBlackMuted,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 18.sp
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "DietaryCare Pro",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = DietarySalmonPink
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Iowa DIA Compliance & Kitchen Operations",
-                    fontSize = 13.sp,
-                    color = DietaryTealAccent,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Sign in with your Google account to sync facility temperature logs, sanitation inspections, staff rosters, and work schedules securely to Cloud Firestore.",
-                    fontSize = 12.sp,
-                    color = DietaryOnFlatBlackMuted,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 18.sp
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
                 if (isCheckingAutoSignIn) {
-                    CircularProgressIndicator(
-                        color = DietaryTealPrimary,
-                        modifier = Modifier.size(32.dp)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "Checking saved workspace session...",
-                        fontSize = 12.sp,
-                        color = DietaryOnFlatBlackMuted
-                    )
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        CircularProgressIndicator(
+                            color = DietaryTealPrimary,
+                            modifier = Modifier.size(32.dp)
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = "Checking saved workspace session...",
+                            fontSize = 12.sp,
+                            color = DietaryOnFlatBlackMuted
+                        )
+                    }
                 } else {
-                    if (errorMessage != null) {
-                        Box(
+                    DietaryCarbonTabRow(
+                        tabs = listOf("Sign In", "Sign Up"),
+                        selectedIndex = authTabIndex,
+                        onSelectTab = {
+                            authTabIndex = it
+                            errorMessage = null
+                        }
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (errorMessage != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(ComplianceAlertRedBg, RoundedCornerShape(10.dp))
+                                    .padding(12.dp)
+                            ) {
+                                Text(
+                                    text = errorMessage!!,
+                                    fontSize = 12.sp,
+                                    color = ComplianceAlertRed
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+
+                        OutlinedTextField(
+                            value = emailInput,
+                            onValueChange = {
+                                emailInput = it
+                                errorMessage = null
+                            },
+                            label = { Text("Email Address") },
+                            leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(ComplianceAlertRedBg, RoundedCornerShape(10.dp))
-                                .padding(12.dp)
+                                .testTag("auth_email_input")
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        OutlinedTextField(
+                            value = passwordInput,
+                            onValueChange = {
+                                passwordInput = it
+                                errorMessage = null
+                            },
+                            label = { Text("Password") },
+                            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                            trailingIcon = {
+                                IconButton(
+                                    onClick = { showPassword = !showPassword }
+                                ) {
+                                    Icon(
+                                        imageVector = if (showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = if (showPassword) "Hide password" else "Show password"
+                                    )
+                                }
+                            },
+                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("auth_password_input")
+                        )
+
+                        if (authTabIndex == 1) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = confirmPasswordInput,
+                                onValueChange = {
+                                    confirmPasswordInput = it
+                                    errorMessage = null
+                                },
+                                label = { Text("Confirm Password") },
+                                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                                trailingIcon = {
+                                    IconButton(
+                                        onClick = { showConfirmPassword = !showConfirmPassword }
+                                    ) {
+                                        Icon(
+                                            imageVector = if (showConfirmPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            contentDescription = if (showConfirmPassword) "Hide confirm password" else "Show confirm password"
+                                        )
+                                    }
+                                },
+                                visualTransformation = if (showConfirmPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("auth_confirm_password_input")
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Button(
+                            onClick = {
+                                val cleanEmail = emailInput.trim()
+                                if (cleanEmail.isBlank() || !cleanEmail.contains("@") || !cleanEmail.contains(".")) {
+                                    errorMessage = "Please enter a valid email address."
+                                    return@Button
+                                }
+                                if (passwordInput.length < 6) {
+                                    errorMessage = "Password must be at least 6 characters."
+                                    return@Button
+                                }
+                                if (authTabIndex == 1 && passwordInput != confirmPasswordInput) {
+                                    errorMessage = "Passwords do not match."
+                                    return@Button
+                                }
+                                errorMessage = null
+                                isLoading = true
+                                scope.launch {
+                                    try {
+                                        if (authTabIndex == 0) {
+                                            Firebase.auth.signInWithEmailAndPassword(cleanEmail, passwordInput).await()
+                                        } else {
+                                            Firebase.auth.createUserWithEmailAndPassword(cleanEmail, passwordInput).await()
+                                        }
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        Log.e("Auth", "Email auth failed", e)
+                                        isLoading = false
+                                        errorMessage = friendlyAuthError(e)
+                                    }
+                                }
+                            },
+                            enabled = !isLoading,
+                            colors = ButtonDefaults.buttonColors(containerColor = DietarySalmonPink),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .testTag("email_auth_submit_button")
                         ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = if (authTabIndex == 0) "Signing in..." else "Creating account...",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            } else {
+                                Text(
+                                    text = if (authTabIndex == 0) "Sign In with Email" else "Create Account",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            HorizontalDivider(
+                                modifier = Modifier.weight(1f),
+                                color = CarbonSteelBorder.copy(alpha = 0.6f)
+                            )
                             Text(
-                                text = errorMessage!!,
-                                fontSize = 12.sp,
-                                color = ComplianceAlertRed
+                                text = "OR",
+                                fontSize = 11.sp,
+                                color = DietaryOnFlatBlackMuted,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.weight(1f),
+                                color = CarbonSteelBorder.copy(alpha = 0.6f)
                             )
                         }
                         Spacer(modifier = Modifier.height(14.dp))
-                    }
 
-                    Button(
-                        onClick = {
-                            errorMessage = null
-                            isLoading = true
-                            onGoogleSignInClicked(
-                                context = context,
-                                credentialManager = credentialManager,
-                                onAuthSuccess = {
-                                    isLoading = false
-                                    onAuthSuccess()
-                                },
-                                onAuthError = { msg ->
-                                    isLoading = false
-                                    errorMessage = msg
-                                },
-                                scope = scope,
-                                onAuthCancelled = {
-                                    isLoading = false
-                                }
-                            )
-                        },
-                        enabled = !isLoading,
-                        colors = ButtonDefaults.buttonColors(containerColor = DietaryTealPrimary),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 50.dp)
-                            .testTag("google_sign_in_button")
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                color = Color.White,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text("Signing in...", color = Color.White, fontWeight = FontWeight.Bold)
-                        } else {
+                        Button(
+                            onClick = {
+                                errorMessage = null
+                                isLoading = true
+                                onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    onAuthSuccess = {
+                                        isLoading = false
+                                        onAuthSuccess()
+                                    },
+                                    onAuthError = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                    },
+                                    scope = scope,
+                                    onAuthCancelled = {
+                                        isLoading = false
+                                    }
+                                )
+                            },
+                            enabled = !isLoading,
+                            colors = ButtonDefaults.buttonColors(containerColor = DietaryTealPrimary),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .testTag("google_sign_in_button")
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.VerifiedUser,
                                 contentDescription = "Sign in with Google",
@@ -378,22 +595,22 @@ fun GoogleAuthScreen(
                                 fontSize = 14.sp
                             )
                         }
-                    }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                            .padding(10.dp)
-                    ) {
-                        Text(
-                            text = "After signing in with Google, choose Employee Access or Admin Access on the department login screen.",
-                            fontSize = 11.sp,
-                            color = DietaryOnFlatBlackMuted,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = "After signing in, choose Employee, Manager, Admin, or Sign Up on the department login screen.",
+                                fontSize = 11.sp,
+                                color = DietaryOnFlatBlackMuted,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }

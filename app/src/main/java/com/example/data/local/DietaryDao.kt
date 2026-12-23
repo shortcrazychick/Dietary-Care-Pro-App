@@ -59,6 +59,9 @@ interface DietaryDao {
     @Query("UPDATE employees SET phone = '' WHERE phone IN (:legacyPhones)")
     suspend fun clearLegacySeededPhones(legacyPhones: List<String>)
 
+    @Query("UPDATE employees SET pin = '1234'")
+    suspend fun resetAllPinsTo1234()
+
     // Temperature Logs
     @Query("SELECT * FROM temperature_logs ORDER BY timestamp DESC")
     fun getAllTemperatureLogs(): Flow<List<TemperatureLog>>
@@ -184,6 +187,9 @@ interface DietaryDao {
 
     @Query("DELETE FROM chat_messages WHERE isUrgentAlert = 1")
     suspend fun clearUrgentAlerts()
+
+    @Query("DELETE FROM chat_messages WHERE channel = 'Shift Coverage' AND senderId = 'aide_elena' AND messageText = 'Looking for someone who can cover the evening tray line on Thursday if possible! Will trade for Saturday morning.'")
+    suspend fun clearSeededShiftCoverageMessages()
 
     // Iowa Regulations & Manuals
     @Query("SELECT * FROM regulation_documents ORDER BY category ASC, id ASC")

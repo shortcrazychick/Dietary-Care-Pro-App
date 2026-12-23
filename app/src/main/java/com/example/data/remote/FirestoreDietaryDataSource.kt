@@ -894,6 +894,33 @@ class FirestoreDietaryDataSource(
         }
     }
 
+    suspend fun resetAllStaffPinsTo1234(): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/staff_roster"
+        return try {
+            val uid = requireUserId()
+            val colRef = db.collection("users").document(uid).collection("staff_roster")
+            path = colRef.path
+            val snapshot = colRef.get().await()
+            snapshot.documents.forEach { doc ->
+                if (doc.getString("pin") != "1234") {
+                    path = doc.reference.path
+                    doc.reference.update(
+                        mapOf(
+                            "pin" to "1234",
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun clearSeededCompletedAndSignedTasks(): Result<Unit> {
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/cleaning_tasks"
         return try {
@@ -940,6 +967,34 @@ class FirestoreDietaryDataSource(
                     val isUrgent = doc.getBoolean("urgentAlert") == true
                     val text = doc.getString("messageText") ?: ""
                     isUrgent && (doc.id.startsWith("seed_msg_") || text.startsWith("ATTENTION ALL DIETARY STAFF: State health inspectors"))
+                }
+                .forEach { doc ->
+                    path = doc.reference.path
+                    doc.reference.delete().await()
+                }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun clearSeededShiftCoverageMessages(): Result<Unit> {
+        var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/chat_messages"
+        return try {
+            val uid = requireUserId()
+            val colRef = db.collection("users").document(uid).collection("chat_messages")
+            path = colRef.path
+            val snapshot = colRef.get().await()
+            snapshot.documents
+                .filter { doc ->
+                    val channel = doc.getString("channel").orEmpty()
+                    val text = doc.getString("messageText").orEmpty()
+                    channel == "Shift Coverage" &&
+                        (doc.id.startsWith("seed_msg_") ||
+                            text.startsWith("Looking for someone who can cover the evening tray line"))
                 }
                 .forEach { doc ->
                     path = doc.reference.path

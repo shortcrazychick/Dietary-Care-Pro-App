@@ -39,7 +39,7 @@ object PreloadedData {
             name = "Admin",
             role = UserRole.MANAGER,
             title = "System Administrator",
-            pin = "9090",
+            pin = "1234",
             password = "admin",
             avatarId = "avatar_manager",
             facilityName = "[enter facility name here]",
@@ -56,7 +56,7 @@ object PreloadedData {
             name = "Employee 1",
             role = UserRole.EMPLOYEE,
             title = "Lead Production Cook",
-            pin = "2233",
+            pin = "1234",
             password = "cook",
             avatarId = "avatar_cook",
             facilityName = "[enter facility name here]",
@@ -71,7 +71,7 @@ object PreloadedData {
             name = "Employee 2",
             role = UserRole.EMPLOYEE,
             title = "Dietary Aide & Tray Line Lead",
-            pin = "3344",
+            pin = "1234",
             password = "aide",
             avatarId = "avatar_aide",
             facilityName = "[enter facility name here]",
@@ -86,7 +86,7 @@ object PreloadedData {
             name = "Employee 3",
             role = UserRole.EMPLOYEE,
             title = "Sanitation & Dish Machine Aide",
-            pin = "4455",
+            pin = "1234",
             password = "dish",
             avatarId = "avatar_sanitation",
             facilityName = "[enter facility name here]",
@@ -302,15 +302,6 @@ object PreloadedData {
             messageText = "Dish machine delime was completed this morning. Final rinse gauge reached 184°F and thermo-label turned completely black. 3-compartment sink Quat test is 300 PPM.",
             isUrgentAlert = false,
             timestamp = System.currentTimeMillis() - 3600000
-        ),
-        ChatMessage(
-            channel = "Shift Coverage",
-            senderId = "aide_elena",
-            senderName = "Employee 2",
-            senderRole = "Dietary Aide",
-            messageText = "Looking for someone who can cover the evening tray line on Thursday if possible! Will trade for Saturday morning.",
-            isUrgentAlert = false,
-            timestamp = System.currentTimeMillis() - 1800000
         )
     )
 
@@ -564,72 +555,7 @@ object PreloadedData {
         )
     )
 
-    val sampleWebinars = listOf(
-        com.example.data.model.WebinarTraining(
-            id = "webinar_dia_2026",
-            title = "Iowa DIA Food Safety & Health Compliance In-Service",
-            accreditingBody = "Iowa Dept of Inspections and Appeals (DIA)",
-            durationMinutes = 90,
-            ceuCredits = 1.5,
-            category = "Food Safety",
-            description = "Annual mandatory in-service covering Chapter 58 food code standards, meal interval regulations (14h rule), bare-hand contact prohibitions, and surveyor mock inspection walkthrough.",
-            keyTopics = listOf("Iowa Admin. Code 481-58.24", "Critical Control Points", "Bare-hand Contact Prohibitions", "Meal Interval Rules"),
-            dueDate = "Dec 15, 2026",
-            isCompleted = true,
-            completionDate = "Oct 28, 2026",
-            certificateNumber = "IA-DIA-2026-88192"
-        ),
-        com.example.data.model.WebinarTraining(
-            id = "webinar_infection_norovirus",
-            title = "Infection Control in Long-Term Care: Norovirus & Outbreak Protocols",
-            accreditingBody = "Iowa Department of Public Health & CDC",
-            durationMinutes = 60,
-            ceuCredits = 1.0,
-            category = "Infection Control",
-            description = "Crucial training on outbreak response, gastrointestinal symptom surveillance, bleach sanitizing ratios for GI pathogens, and resident isolation disposable tray service.",
-            keyTopics = listOf("Norovirus Chlorine Ratios (1000-5000 PPM)", "48-Hour Symptom-Free Exclusion", "Disposable Tray Workflow"),
-            dueDate = "Nov 30, 2026",
-            isCompleted = true,
-            completionDate = "Nov 02, 2026",
-            certificateNumber = "IDPH-IC-49102"
-        ),
-        com.example.data.model.WebinarTraining(
-            id = "webinar_iddsi_dysphagia",
-            title = "IDDSI Texture-Modified Diets: Spoon Tilt & Fork Drip Testing",
-            accreditingBody = "Association of Nutrition & Foodservice Professionals (ANFP)",
-            durationMinutes = 75,
-            ceuCredits = 1.25,
-            category = "Dysphagia & IDDSI",
-            description = "Standardized testing procedures for Level 4 Pureed, Level 5 Minced & Moist, and Level 6 Soft & Bite-Sized diets to prevent resident choking and aspiration pneumonia.",
-            keyTopics = listOf("Spoon Tilt Test Protocol", "Fork Drip Measurement", "Commercial Food Thickener Ratios", "Nutrient Fortification"),
-            dueDate = "Dec 01, 2026",
-            isCompleted = false
-        ),
-        com.example.data.model.WebinarTraining(
-            id = "webinar_chemical_safety_osha",
-            title = "Chemical HazCom, SDS & Commercial Warewashing Safety",
-            accreditingBody = "OSHA Healthcare Compliance Training",
-            durationMinutes = 45,
-            ceuCredits = 0.75,
-            category = "Chemical & Dish Room Safety",
-            description = "Safe handling of dish machine descalers, Quat vs. Chlorine sanitizers, chemical personal protective equipment (PPE), and eye wash station protocols.",
-            keyTopics = listOf("Safety Data Sheets (SDS)", "Proper PPE for Chemical Deliming", "Eye Wash Station Operation", "PPM Test Strip Chemistry"),
-            dueDate = "Dec 20, 2026",
-            isCompleted = false
-        ),
-        com.example.data.model.WebinarTraining(
-            id = "webinar_allergen_cross_contact",
-            title = "Big 9 Food Allergens & Therapeutic Diet Cross-Contact Prevention",
-            accreditingBody = "National Restaurant Association / ServSafe",
-            durationMinutes = 60,
-            ceuCredits = 1.0,
-            category = "Food Safety",
-            description = "Identification of sesame and the Big 9 food allergens, color-coded purple prep board usage, resident tray card verification, and anaphylaxis emergency steps.",
-            keyTopics = listOf("Big 9 Major Food Allergens", "Dedicated Allergen Stations", "Tray Ticket Double-Check Procedure"),
-            dueDate = "Jan 10, 2027",
-            isCompleted = false
-        )
-    )
+    val sampleWebinars = WebinarCatalogData.allWebinars
 
     val initialTeamKudos: List<com.example.data.model.TeamKudo> = emptyList()
 }

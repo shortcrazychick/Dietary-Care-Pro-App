@@ -143,27 +143,26 @@ fun ShiftHubScreen(
                         contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 80.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        item {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(imageVector = Icons.Default.EventAvailable, contentDescription = null, tint = DietaryTealPrimary)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        "Tap 'Pick Up Shift' to claim open hours. Earn extra differentials while ensuring full tray line & dish room coverage.",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-
                         if (openShifts.isEmpty()) {
                             item { EmptyLogsView("No open shifts posted at this time.") }
                         } else {
+                            item {
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(imageVector = Icons.Default.EventAvailable, contentDescription = null, tint = DietaryTealPrimary)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            "Tap 'Pick Up Shift' to claim open hours.",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
                             items(openShifts) { shift ->
                                 OpenShiftCard(
                                     shift = shift,

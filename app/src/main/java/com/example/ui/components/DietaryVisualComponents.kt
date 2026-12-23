@@ -322,9 +322,9 @@ fun DietaryFoodThemeBanner(
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                Color(0xEC0A0B0D),
-                                Color(0xBE0A0B0D),
-                                Color(0x450A0B0D)
+                                Color(0xD8425B5F),
+                                Color(0xA6425B5F),
+                                Color(0x30425B5F)
                             )
                         )
                     )

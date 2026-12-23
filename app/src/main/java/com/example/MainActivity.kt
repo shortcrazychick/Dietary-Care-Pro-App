@@ -7,15 +7,31 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +39,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,8 +49,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,6 +72,7 @@ import com.example.ui.AppScreen
 import com.example.ui.DietaryViewModel
 import com.example.ui.components.DietaryBottomNavBar
 import com.example.ui.components.DietaryTopAppBar
+import com.example.ui.components.DEFAULT_FONT_ZOOM_SCALE
 import com.example.ui.components.FloatingZoomControl
 import com.example.ui.screens.CleaningScheduleScreen
 import com.example.ui.screens.DailySparkKudosScreen
@@ -68,6 +91,7 @@ import com.example.ui.screens.authStateFlow
 import com.example.ui.screens.signOut
 import com.example.ui.theme.DietaryCareTheme
 import com.example.ui.theme.DietaryFlatBlackBg
+import com.example.ui.theme.DietaryTealPrimary
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -99,9 +123,17 @@ fun AppContent() {
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
+    val baseDensity = LocalDensity.current
     val firebaseUser = authState
     if (firebaseUser == null) {
-        GoogleAuthScreen(onAuthSuccess = {})
+        CompositionLocalProvider(
+            LocalDensity provides Density(
+                density = baseDensity.density,
+                fontScale = baseDensity.fontScale * DEFAULT_FONT_ZOOM_SCALE
+            )
+        ) {
+            GoogleAuthScreen(onAuthSuccess = {})
+        }
     } else {
         key(firebaseUser.uid) {
             val viewModel: DietaryViewModel = viewModel(
@@ -128,19 +160,29 @@ fun AppContent() {
             val allUsers by viewModel.allUsers.collectAsStateWithLifecycle()
 
             if (!isDepartmentLoggedIn) {
-                LoginScreen(
-                    allUsers = allUsers,
-                    googleAccountEmail = firebaseUser.email,
-                    onLoginSuccess = { selectedUser ->
-                        viewModel.loginToDepartment(selectedUser)
-                    },
-                    onGoogleSignOut = {
-                        signOut(credentialManager, scope)
-                    },
-                    onShowFeedback = { msg ->
-                        viewModel.showFeedback(msg)
-                    }
-                )
+                CompositionLocalProvider(
+                    LocalDensity provides Density(
+                        density = baseDensity.density,
+                        fontScale = baseDensity.fontScale * DEFAULT_FONT_ZOOM_SCALE
+                    )
+                ) {
+                    LoginScreen(
+                        allUsers = allUsers,
+                        googleAccountEmail = firebaseUser.email,
+                        onLoginSuccess = { selectedUser ->
+                            viewModel.loginToDepartment(selectedUser)
+                        },
+                        onGoogleSignOut = {
+                            signOut(credentialManager, scope)
+                        },
+                        onShowFeedback = { msg ->
+                            viewModel.showFeedback(msg)
+                        },
+                        onSignUpAccount = { name, email, password, onError ->
+                            viewModel.signUpWithEmailPassword(name, email, password, onError)
+                        }
+                    )
+                }
             } else {
                 MainContent(
                     viewModel = viewModel,
@@ -186,8 +228,9 @@ fun MainContent(
     val aiUiState by viewModel.aiUiState.collectAsState()
     val aiDraftAlertState by viewModel.aiDraftAlertState.collectAsState()
     val accessPolicy by viewModel.accessPolicy.collectAsState()
+    val showSetPinPrompt by viewModel.showSetPinPrompt.collectAsState()
 
-    var fontZoomScale by rememberSaveable { mutableFloatStateOf(1.0f) }
+    var fontZoomScale by rememberSaveable { mutableFloatStateOf(DEFAULT_FONT_ZOOM_SCALE) }
     val baseDensity = LocalDensity.current
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -435,6 +478,10 @@ fun MainContent(
                                     viewModel.adminEditSchedule(empId, currentList)
                                 },
                                 onToggleWebinar = { webinarId -> viewModel.toggleWebinarComplete(webinarId) },
+                                onMarkWebinarWatched = { webinarId -> viewModel.markWebinarWatched(webinarId) },
+                                onRecordWebinarQuizResult = { webinarId, score, passed ->
+                                    viewModel.recordWebinarQuizResult(webinarId, score, passed)
+                                },
                                 onAdminEditWebinar = { webinar -> viewModel.adminEditWebinar(webinar) },
                                 onSwitchRoleLogin = onRoleLogout,
                                 onGoogleSignOut = onGoogleSignOut
@@ -449,6 +496,8 @@ fun MainContent(
                                 dishMachineLogs = dishMachineLogs,
                                 cleaningTasks = cleaningTasks,
                                 shiftRequests = shiftRequests,
+                                openShifts = openShifts,
+                                webinars = onlineWebinars,
                                 regulations = allRegulations,
                                 urgentAlerts = urgentAlerts,
                                 workSchedules = workSchedules,
@@ -512,7 +561,7 @@ fun MainContent(
             }
         }
 
-        // Draggable Floating Font Zoom Widget (12pt default)
+        // Draggable Floating Font Zoom Widget (13pt default)
         FloatingZoomControl(
             zoomScale = fontZoomScale,
             baseDensity = baseDensity,
@@ -522,5 +571,120 @@ fun MainContent(
                 .navigationBarsPadding()
                 .padding(start = 14.dp, bottom = 92.dp)
         )
+
+        if (showSetPinPrompt) {
+            SetPinPromptDialog(
+                userName = currentUser?.name ?: "Account",
+                onSavePin = { newPin -> viewModel.updatePin(newPin) },
+                onSkip = { viewModel.dismissSetPinPrompt() }
+            )
+        }
     }
+}
+
+@Composable
+private fun SetPinPromptDialog(
+    userName: String,
+    onSavePin: (String) -> Unit,
+    onSkip: () -> Unit
+) {
+    var newPin by remember { mutableStateOf("") }
+    var confirmPin by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onSkip,
+        modifier = Modifier.testTag("set_pin_prompt_dialog"),
+        icon = {
+            Icon(
+                imageVector = Icons.Default.Lock,
+                contentDescription = "Set personal PIN",
+                tint = DietaryTealPrimary
+            )
+        },
+        title = {
+            Text(
+                text = "Set Your Personal PIN",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Welcome, $userName. Your default PIN is 1234. Please choose a new 4 to 6 digit PIN for future sign-ins.",
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = newPin,
+                    onValueChange = { input ->
+                        if (input.length <= 6 && input.all { it.isDigit() }) {
+                            newPin = input
+                            validationError = null
+                        }
+                    },
+                    label = { Text("New PIN (4-6 digits)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("set_pin_new_input")
+                )
+                OutlinedTextField(
+                    value = confirmPin,
+                    onValueChange = { input ->
+                        if (input.length <= 6 && input.all { it.isDigit() }) {
+                            confirmPin = input
+                            validationError = null
+                        }
+                    },
+                    label = { Text("Confirm New PIN") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("set_pin_confirm_input")
+                )
+                if (validationError != null) {
+                    Text(
+                        text = validationError!!,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    when {
+                        newPin.length !in 4..6 -> validationError = "PIN must be 4 to 6 digits."
+                        newPin != confirmPin -> validationError = "PINs do not match."
+                        else -> onSavePin(newPin)
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = DietaryTealPrimary),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("set_pin_save_button")
+            ) {
+                Text("Save PIN", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onSkip,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("set_pin_skip_button")
+            ) {
+                Text("Skip for Now")
+            }
+        }
+    )
 }

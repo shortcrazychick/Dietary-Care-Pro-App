@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -184,11 +186,13 @@ fun TemperatureLogsScreen(
                         contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 80.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        item {
-                            ComplianceStandardInfoBox(
-                                title = "Dish Machine Sanitizing Mandates" + if (isManager) " [Admin Edit Enabled]" else "",
-                                details = "High-Temp: Wash >= 150°F / 160°F, Final Rinse >= 180°F (160°F thermo-label). Low-Temp Chemical: Wash >= 120°F, Rinse >= 120°F with 50-100 PPM Chlorine."
-                            )
+                        if (isManager) {
+                            item {
+                                ComplianceStandardInfoBox(
+                                    title = "Dish Machine Sanitizing Mandates [Admin Edit Enabled]",
+                                    details = "High-Temp: Wash >= 150°F / 160°F, Final Rinse >= 180°F (160°F thermo-label). Low-Temp Chemical: Wash >= 120°F, Rinse >= 120°F with 50-100 PPM Chlorine."
+                                )
+                            }
                         }
                         if (dishMachineLogs.isEmpty()) {
                             item { EmptyLogsView("No dish machine wash runs recorded yet.") }
@@ -553,12 +557,12 @@ fun DishMachineLogCard(
                     }
 
                     if (isManager) {
-                        IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = onEdit) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = "Admin Edit",
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -789,23 +793,45 @@ fun AddDishMachineDialog(
     onDismiss: () -> Unit,
     onConfirm: (String, Double, Double, Int?, Int, Boolean, String, String?) -> Unit
 ) {
-    var machineType by remember { mutableStateOf("High-Temperature Commercial Warewasher") }
-    var washTempInput by remember { mutableStateOf("156.0") }
-    var rinseTempInput by remember { mutableStateOf("183.5") }
-    var pressureInput by remember { mutableStateOf("20") }
+    var machineType by remember { mutableStateOf("") }
+    var washTempInput by remember { mutableStateOf("") }
+    var rinseTempInput by remember { mutableStateOf("") }
+    var pressureInput by remember { mutableStateOf("") }
     var labelPassed by remember { mutableStateOf(true) }
-    var mealService by remember { mutableStateOf("Lunch Tray Run") }
+    var mealService by remember { mutableStateOf("") }
     var correctiveAction by remember { mutableStateOf("") }
+
+    val washTemp = washTempInput.toDoubleOrNull()
+    val rinseTemp = rinseTempInput.toDoubleOrNull()
+    val pressurePsi = pressureInput.toIntOrNull()
+    val canSave = washTemp != null && rinseTemp != null
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Log Commercial Dish Machine", fontWeight = FontWeight.Bold) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = machineType,
+                    onValueChange = { machineType = it },
+                    label = { Text("Machine Type / Station") },
+                    placeholder = { Text("Enter machine name or type") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = mealService,
+                    onValueChange = { mealService = it },
+                    label = { Text("Meal Service / Run") },
+                    placeholder = { Text("Enter meal period") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
                     value = washTempInput,
                     onValueChange = { washTempInput = it },
-                    label = { Text("Wash Tank Temp (°F) [Min 150°F]") },
+                    label = { Text("Wash Tank Temp (°F)") },
+                    placeholder = { Text("Enter temperature") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -813,7 +839,8 @@ fun AddDishMachineDialog(
                 OutlinedTextField(
                     value = rinseTempInput,
                     onValueChange = { rinseTempInput = it },
-                    label = { Text("Final Rinse Temp (°F) [Min 180°F]") },
+                    label = { Text("Final Rinse Temp (°F)") },
+                    placeholder = { Text("Enter temperature") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -821,7 +848,8 @@ fun AddDishMachineDialog(
                 OutlinedTextField(
                     value = pressureInput,
                     onValueChange = { pressureInput = it },
-                    label = { Text("Rinse Pressure (PSI) [15-25 PSI]") },
+                    label = { Text("Rinse Pressure (PSI)") },
+                    placeholder = { Text("Enter PSI") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -831,7 +859,7 @@ fun AddDishMachineDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("160°F Thermo-Label Changed to Black?", fontSize = 12.sp)
+                    Text("Thermo-Label Passed?", fontSize = 12.sp)
                     Button(
                         onClick = { labelPassed = !labelPassed },
                         colors = ButtonDefaults.buttonColors(
@@ -841,20 +869,31 @@ fun AddDishMachineDialog(
                         Text(if (labelPassed) "YES" else "NO", fontSize = 11.sp)
                     }
                 }
+                if (!labelPassed) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = correctiveAction,
+                        onValueChange = { correctiveAction = it },
+                        label = { Text("Corrective Action") },
+                        placeholder = { Text("Describe action taken") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
+                enabled = canSave,
                 onClick = {
                     onConfirm(
-                        machineType,
-                        washTempInput.toDoubleOrNull() ?: 150.0,
-                        rinseTempInput.toDoubleOrNull() ?: 180.0,
+                        machineType.trim().ifBlank { "Dish Machine" },
+                        washTemp ?: 0.0,
+                        rinseTemp ?: 0.0,
                         null,
-                        pressureInput.toIntOrNull() ?: 20,
+                        pressurePsi ?: 0,
                         labelPassed,
-                        mealService,
-                        if (!labelPassed) correctiveAction.ifBlank { "Ran booster heater cycle & informed maintenance" } else null
+                        mealService.trim().ifBlank { "Unlisted Run" },
+                        if (!labelPassed) correctiveAction.trim().ifBlank { null } else null
                     )
                 }
             ) {

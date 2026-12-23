@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayCircleOutline
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -97,6 +98,8 @@ fun ProfileScreen(
     onAdminEditScheduleItem: (Int, WorkScheduleItem) -> Unit,
     onAdminEditScheduleForEmployee: ((String, Int, WorkScheduleItem) -> Unit)? = null,
     onToggleWebinar: (String) -> Unit,
+    onMarkWebinarWatched: (String) -> Unit = {},
+    onRecordWebinarQuizResult: (String, Int, Boolean) -> Unit = { _, _, _ -> },
     onAdminEditWebinar: (WebinarTraining) -> Unit,
     onSwitchRoleLogin: () -> Unit = {},
     onGoogleSignOut: () -> Unit = {}
@@ -119,7 +122,8 @@ fun ProfileScreen(
     var editingScheduleIndex by remember { mutableStateOf<Int?>(null) }
     var editingScheduleItem by remember { mutableStateOf<WorkScheduleItem?>(null) }
     var editingWebinar by remember { mutableStateOf<WebinarTraining?>(null) }
-    var viewingWebinarDetails by remember { mutableStateOf<WebinarTraining?>(null) }
+    var viewingWebinarId by remember { mutableStateOf<String?>(null) }
+    var startWebinarInQuiz by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -172,8 +176,14 @@ fun ProfileScreen(
                 WebinarsTab(
                     webinars = webinars,
                     isManager = isManager,
-                    onToggleComplete = onToggleWebinar,
-                    onViewDetails = { viewingWebinarDetails = it },
+                    onWatchWebinar = { web ->
+                        startWebinarInQuiz = false
+                        viewingWebinarId = web.id
+                    },
+                    onOpenQuiz = { web ->
+                        startWebinarInQuiz = true
+                        viewingWebinarId = web.id
+                    },
                     onEditWebinar = { editingWebinar = it }
                 )
             }
@@ -343,65 +353,16 @@ fun ProfileScreen(
         )
     }
 
-    // Modal: View Webinar Details & Simulator
-    if (viewingWebinarDetails != null) {
-        val web = viewingWebinarDetails!!
-        AlertDialog(
-            onDismissRequest = { viewingWebinarDetails = null },
-            icon = {
-                Icon(imageVector = Icons.Default.School, contentDescription = null, tint = DietaryTealPrimary)
-            },
-            title = { Text(web.title, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
-            text = {
-                Column {
-                    Text(
-                        "${web.accreditingBody} • ${web.durationMinutes} mins (${web.ceuCredits} CEUs)",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(web.description, fontSize = 12.sp, lineHeight = 17.sp)
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text("Key Core Topics Covered:", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    web.keyTopics.forEach { topic ->
-                        Text("• $topic", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-
-                    if (web.isCompleted && web.certificateNumber != null) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(ComplianceSafeGreenBg, RoundedCornerShape(8.dp))
-                                .padding(10.dp)
-                        ) {
-                            Text(
-                                "Accredited Certificate on File: ${web.certificateNumber} (Completed: ${web.completionDate})",
-                                fontSize = 11.sp,
-                                color = ComplianceSafeGreen,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onToggleWebinar(web.id)
-                        viewingWebinarDetails = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (web.isCompleted) Color.Gray else ComplianceSafeGreen
-                    )
-                ) {
-                    Text(if (web.isCompleted) "Mark as Incomplete" else "Complete In-Service", fontSize = 12.sp)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewingWebinarDetails = null }) { Text("Close") }
+    // Modal: Interactive Watchable Webinar Player & Post-View Quiz
+    val activeWebinar = viewingWebinarId?.let { id -> webinars.firstOrNull { it.id == id } }
+    if (activeWebinar != null) {
+        WebinarPlayerAndQuizDialog(
+            webinar = activeWebinar,
+            startInQuiz = startWebinarInQuiz,
+            onDismiss = { viewingWebinarId = null },
+            onMarkWatched = onMarkWebinarWatched,
+            onQuizCompleted = { id, scorePercent, passed ->
+                onRecordWebinarQuizResult(id, scorePercent, passed)
             }
         )
     }
@@ -569,11 +530,19 @@ fun WorkScheduleTab(
 fun WebinarsTab(
     webinars: List<WebinarTraining>,
     isManager: Boolean,
-    onToggleComplete: (String) -> Unit,
-    onViewDetails: (WebinarTraining) -> Unit,
+    onWatchWebinar: (WebinarTraining) -> Unit,
+    onOpenQuiz: (WebinarTraining) -> Unit,
     onEditWebinar: (WebinarTraining) -> Unit
 ) {
+    val topics = remember(webinars) {
+        listOf("All Topics") + webinars.map { it.category }.distinct()
+    }
+    var selectedTopic by remember { mutableStateOf("All Topics") }
+    val filteredWebinars = remember(webinars, selectedTopic) {
+        if (selectedTopic == "All Topics") webinars else webinars.filter { it.category == selectedTopic }
+    }
     val completedCount = webinars.count { it.isCompleted }
+    val totalCeusEarned = webinars.filter { it.isCompleted }.sumOf { it.ceuCredits }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -596,12 +565,12 @@ fun WebinarsTab(
                             Icon(
                                 imageVector = Icons.Default.School,
                                 contentDescription = null,
-                                tint = DietaryNavySecondary,
+                                tint = DietaryTealAccent,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             DietarySectionTitle(
-                                text = "Online Webinars & In-Services",
+                                text = "Watchable Webinars & Quizzes",
                                 fontSize = 14.sp
                             )
                         }
@@ -611,7 +580,7 @@ fun WebinarsTab(
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                "$completedCount of ${webinars.size} Completed",
+                                "$completedCount/${webinars.size} Passed",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = ComplianceSafeGreen
@@ -620,7 +589,7 @@ fun WebinarsTab(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        "State health and facility healthcare dietary accredited continuing education and food safety in-service courses.",
+                        "Watch each topic's narrated training slides to unlock its quiz. Score 70% or higher to earn your certificate ($totalCeusEarned CEUs earned).",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -628,11 +597,28 @@ fun WebinarsTab(
             }
         }
 
-        items(webinars) { webinar ->
+        // Topic Filter Chips
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(topics, key = { it }) { topic ->
+                    val count = if (topic == "All Topics") webinars.size else webinars.count { it.category == topic }
+                    TealHighlightPill(
+                        label = "$topic ($count)",
+                        isSelected = selectedTopic == topic,
+                        onClick = { selectedTopic = topic }
+                    )
+                }
+            }
+        }
+
+        items(filteredWebinars, key = { it.id }) { webinar ->
+            val quizUnlocked = webinar.isWatched || webinar.isCompleted
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("webinar_card_${webinar.id}")
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(
@@ -640,39 +626,74 @@ fun WebinarsTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(6.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                "${webinar.ceuCredits} CEU (${webinar.durationMinutes} min)",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    "${webinar.ceuCredits} CEU • ${webinar.slides.size} slides",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .background(DietaryFlatBlackElevated, RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    webinar.category,
+                                    fontSize = 10.sp,
+                                    color = DietaryTealAccent,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
                                     .background(
-                                        if (webinar.isCompleted) ComplianceSafeGreenBg else ComplianceWarningOrangeBg,
+                                        when {
+                                            webinar.isCompleted -> ComplianceSafeGreenBg
+                                            webinar.isWatched -> MaterialTheme.colorScheme.primaryContainer
+                                            else -> ComplianceWarningOrangeBg
+                                        },
                                         RoundedCornerShape(6.dp)
                                     )
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    if (webinar.isCompleted) "COMPLETED" else "DUE: ${webinar.dueDate}",
+                                    text = when {
+                                        webinar.isCompleted && webinar.quizScorePercent != null -> "PASSED ${webinar.quizScorePercent}%"
+                                        webinar.isCompleted -> "COMPLETED"
+                                        webinar.isWatched -> "QUIZ READY"
+                                        else -> "DUE: ${webinar.dueDate}"
+                                    },
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (webinar.isCompleted) ComplianceSafeGreen else ComplianceWarningOrange
+                                    color = when {
+                                        webinar.isCompleted -> ComplianceSafeGreen
+                                        webinar.isWatched -> MaterialTheme.colorScheme.onPrimaryContainer
+                                        else -> ComplianceWarningOrange
+                                    }
                                 )
                             }
 
                             if (isManager) {
                                 IconButton(onClick = { onEditWebinar(webinar) }) {
-                                    Icon(imageVector = Icons.Default.Edit, contentDescription = "Edit Webinar", tint = Color.Gray, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = "Edit Webinar",
+                                        tint = DietaryOnFlatBlackMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
                             }
                         }
@@ -683,7 +704,7 @@ fun WebinarsTab(
                     Text(
                         "Provider: ${webinar.accreditingBody}",
                         fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = DietaryTealAccent
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -693,35 +714,64 @@ fun WebinarsTab(
                         lineHeight = 16.sp
                     )
 
+                    if (webinar.isCompleted && webinar.certificateNumber != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Certificate #${webinar.certificateNumber} • ${webinar.completionDate ?: "Recorded"}",
+                            fontSize = 11.sp,
+                            color = ComplianceSafeGreen,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = { onViewDetails(webinar) },
+                            onClick = { onWatchWebinar(webinar) },
                             colors = ButtonDefaults.buttonColors(containerColor = DietaryTealPrimary),
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("watch_webinar_btn_${webinar.id}")
                         ) {
-                            Icon(imageVector = Icons.Default.PlayCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(
+                                imageVector = Icons.Default.PlayCircleOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Launch Module", fontSize = 11.sp)
+                            Text(if (webinar.isWatched) "Rewatch" else "Watch", fontSize = 12.sp)
                         }
 
                         OutlinedButton(
-                            onClick = { onToggleComplete(webinar.id) },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            onClick = { onOpenQuiz(webinar) },
+                            enabled = quizUnlocked,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("quiz_webinar_btn_${webinar.id}")
                         ) {
                             Icon(
-                                imageVector = if (webinar.isCompleted) Icons.Default.CheckCircle else Icons.Default.Check,
+                                imageVector = if (webinar.isCompleted) Icons.Default.CheckCircle else Icons.Default.Quiz,
                                 contentDescription = null,
-                                tint = if (webinar.isCompleted) ComplianceSafeGreen else Color.Gray,
+                                tint = when {
+                                    webinar.isCompleted -> ComplianceSafeGreen
+                                    quizUnlocked -> DietaryTealAccent
+                                    else -> Color.Gray
+                                },
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                if (webinar.isCompleted) "Done" else "Mark Complete",
-                                fontSize = 11.sp
+                                text = when {
+                                    webinar.isCompleted -> "Retake Quiz"
+                                    quizUnlocked -> "Take Quiz"
+                                    else -> "Quiz Locked"
+                                },
+                                fontSize = 12.sp
                             )
                         }
                     }

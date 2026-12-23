@@ -23,15 +23,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.UserAccount
@@ -73,9 +79,10 @@ fun LoginScreen(
     googleAccountEmail: String?,
     onLoginSuccess: (UserAccount) -> Unit,
     onGoogleSignOut: () -> Unit,
-    onShowFeedback: (String) -> Unit = {}
+    onShowFeedback: (String) -> Unit = {},
+    onSignUpAccount: (name: String, email: String, password: String, onError: (String) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
-    // 0 = Employee Access, 1 = Manager Access, 2 = Admin Access
+    // 0 = Employee Access, 1 = Manager Access, 2 = Admin Access, 3 = Sign Up
     var accessTabIndex by remember { mutableIntStateOf(0) }
     val employees = remember(allUsers) { allUsers.filter { it.role == UserRole.EMPLOYEE } }
     val managers = remember(allUsers) { allUsers.filter { it.isManagerAccount } }
@@ -110,6 +117,12 @@ fun LoginScreen(
     var employeePin by remember { mutableStateOf("") }
     var managerPin by remember { mutableStateOf("") }
     var adminPin by remember { mutableStateOf("") }
+    var signUpName by remember { mutableStateOf("") }
+    var signUpEmail by remember { mutableStateOf("") }
+    var signUpPassword by remember { mutableStateOf("") }
+    var signUpConfirmPassword by remember { mutableStateOf("") }
+    var showSignUpPassword by remember { mutableStateOf(false) }
+    var showSignUpConfirmPassword by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     Box(
@@ -176,7 +189,7 @@ fun LoginScreen(
                 ) {
                     Column {
                         DietaryCarbonTabRow(
-                            tabs = listOf("Employee", "Manager", "Admin"),
+                            tabs = listOf("Employee", "Manager", "Admin", "Sign Up"),
                             selectedIndex = accessTabIndex,
                             onSelectTab = {
                                 accessTabIndex = it
@@ -291,15 +304,15 @@ fun LoginScreen(
                                 OutlinedTextField(
                                     value = employeePin,
                                     onValueChange = {
-                                        if (it.length <= 6) {
+                                        if (it.length <= 24) {
                                             employeePin = it
                                             errorMessage = null
                                         }
                                     },
-                                    label = { Text("Employee PIN (Default: ${targetEmp?.pin ?: "2233"})") },
+                                    label = { Text("Employee PIN or Password (Default: ${targetEmp?.pin ?: "1234"})") },
                                     leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                                     visualTransformation = PasswordVisualTransformation(),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("pin_input_field")
@@ -315,10 +328,12 @@ fun LoginScreen(
                                     onClick = {
                                         val emp = targetEmp
                                         if (emp != null) {
-                                            if (employeePin == emp.pin || employeePin.isEmpty()) {
+                                            val matchesPin = employeePin == emp.pin || employeePin.isEmpty()
+                                            val matchesPassword = emp.password.isNotBlank() && employeePin == emp.password
+                                            if (matchesPin || matchesPassword) {
                                                 onLoginSuccess(emp)
                                             } else {
-                                                errorMessage = "Incorrect Employee PIN. Expected '${emp.pin}'."
+                                                errorMessage = "Incorrect Employee PIN/password. Default PIN is '${emp.pin}'."
                                                 onShowFeedback(errorMessage!!)
                                             }
                                         }
@@ -466,7 +481,7 @@ fun LoginScreen(
                                         color = Color.White
                                     )
                                 }
-                            } else {
+                            } else if (accessTabIndex == 2) {
                                 // ADMIN ACCESS LOGIN PANEL (Separate Admin credentials)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
@@ -554,7 +569,7 @@ fun LoginScreen(
                                             errorMessage = null
                                         }
                                     },
-                                    label = { Text("Admin PIN or Password (Default: ${targetAdmin?.pin ?: "9090"})") },
+                                    label = { Text("Admin PIN or Password (Default: ${targetAdmin?.pin ?: "1234"})") },
                                     leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                                     visualTransformation = PasswordVisualTransformation(),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -592,6 +607,158 @@ fun LoginScreen(
                                 ) {
                                     Text(
                                         text = "Sign In with Admin Access",
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                            } else {
+                                // SIGN UP PANEL (Email Address & Password)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.PersonAdd,
+                                        contentDescription = "Sign Up",
+                                        tint = DietaryTealAccent,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Create Staff Account",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = DietaryTealAccent
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Sign up with your email address and a password. Your default PIN will be 1234 and you will be prompted to set a personal PIN after signing in.",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+
+                                Spacer(modifier = Modifier.height(12.dp))
+                                OutlinedTextField(
+                                    value = signUpName,
+                                    onValueChange = {
+                                        signUpName = it
+                                        errorMessage = null
+                                    },
+                                    label = { Text("Full Name") },
+                                    leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("signup_name_input")
+                                )
+
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedTextField(
+                                    value = signUpEmail,
+                                    onValueChange = {
+                                        signUpEmail = it
+                                        errorMessage = null
+                                    },
+                                    label = { Text("Email Address") },
+                                    leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("signup_email_input")
+                                )
+
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedTextField(
+                                    value = signUpPassword,
+                                    onValueChange = {
+                                        signUpPassword = it
+                                        errorMessage = null
+                                    },
+                                    label = { Text("Password (min 6 characters)") },
+                                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                                    trailingIcon = {
+                                        IconButton(
+                                            onClick = { showSignUpPassword = !showSignUpPassword }
+                                        ) {
+                                            Icon(
+                                                imageVector = if (showSignUpPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                                contentDescription = if (showSignUpPassword) "Hide password" else "Show password"
+                                            )
+                                        }
+                                    },
+                                    visualTransformation = if (showSignUpPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("signup_password_input")
+                                )
+
+                                Spacer(modifier = Modifier.height(10.dp))
+                                OutlinedTextField(
+                                    value = signUpConfirmPassword,
+                                    onValueChange = {
+                                        signUpConfirmPassword = it
+                                        errorMessage = null
+                                    },
+                                    label = { Text("Confirm Password") },
+                                    leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                                    trailingIcon = {
+                                        IconButton(
+                                            onClick = { showSignUpConfirmPassword = !showSignUpConfirmPassword }
+                                        ) {
+                                            Icon(
+                                                imageVector = if (showSignUpConfirmPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                                contentDescription = if (showSignUpConfirmPassword) "Hide confirm password" else "Show confirm password"
+                                            )
+                                        }
+                                    },
+                                    visualTransformation = if (showSignUpConfirmPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                    singleLine = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("signup_confirm_password_input")
+                                )
+
+                                if (errorMessage != null) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(errorMessage!!, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+                                }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Button(
+                                    onClick = {
+                                        val cleanName = signUpName.trim()
+                                        val cleanEmail = signUpEmail.trim()
+                                        if (cleanName.isBlank()) {
+                                            errorMessage = "Please enter your full name."
+                                            return@Button
+                                        }
+                                        if (cleanEmail.isBlank() || !cleanEmail.contains("@") || !cleanEmail.contains(".")) {
+                                            errorMessage = "Please enter a valid email address."
+                                            return@Button
+                                        }
+                                        if (signUpPassword.length < 6) {
+                                            errorMessage = "Password must be at least 6 characters."
+                                            return@Button
+                                        }
+                                        if (signUpPassword != signUpConfirmPassword) {
+                                            errorMessage = "Passwords do not match."
+                                            return@Button
+                                        }
+                                        errorMessage = null
+                                        onSignUpAccount(cleanName, cleanEmail, signUpPassword) { msg ->
+                                            errorMessage = msg
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = DietaryTealPrimary),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("signup_submit_btn")
+                                ) {
+                                    Text(
+                                        text = "Create Account & Sign In",
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White
                                     )

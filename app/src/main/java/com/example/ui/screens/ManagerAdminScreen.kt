@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,6 +76,7 @@ import com.example.data.model.DishMachineLog
 import com.example.data.model.Employee
 import com.example.data.model.FeatureModule
 import com.example.data.model.IowaRegulationDoc
+import com.example.data.model.OpenShift
 import com.example.data.model.RoleAccessPolicy
 import com.example.data.model.SanitationLog
 import com.example.data.model.ShiftRequest
@@ -83,7 +85,9 @@ import com.example.data.model.TempLog
 import com.example.data.model.TempLogType
 import com.example.data.model.UserAccount
 import com.example.data.model.UserRole
+import com.example.data.model.WebinarTraining
 import com.example.data.model.WorkScheduleItem
+import com.example.data.model.accessRoleLabel
 import com.example.data.model.isAdminAccount
 import com.example.ui.components.DietaryCarbonTabRow
 import com.example.ui.components.DietaryFoodThemeBanner
@@ -104,6 +108,8 @@ import com.example.ui.theme.DietarySalmonPink
 import com.example.ui.theme.DietaryTealAccent
 import com.example.ui.theme.DietaryTealPrimary
 import com.example.ui.theme.TranslucentTealBlue
+import com.example.util.DietaryPrintHelper
+import com.example.util.PrintDocumentContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,6 +121,8 @@ fun ManagerAdminScreen(
     dishMachineLogs: List<DishMachineLog>,
     cleaningTasks: List<CleaningTask>,
     shiftRequests: List<ShiftRequest>,
+    openShifts: List<OpenShift> = emptyList(),
+    webinars: List<WebinarTraining> = emptyList(),
     regulations: List<IowaRegulationDoc> = emptyList(),
     urgentAlerts: List<ChatMessage> = emptyList(),
     workSchedules: Map<String, List<WorkScheduleItem>> = emptyMap(),
@@ -148,9 +156,11 @@ fun ManagerAdminScreen(
     onResetUserAccessOverride: (String) -> Unit = {},
     onShowFeedback: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val isAdmin = currentUser?.isAdminAccount == true
     var selectedAdminTab by remember { mutableIntStateOf(0) }
     var selectedAccessTargetId by remember { mutableStateOf("__role_employees__") }
+    var selectedReportCategory by remember { mutableStateOf("All") }
     val adminTabs = remember(isAdmin) {
         buildList {
             add("Overview & Staff")
@@ -159,6 +169,7 @@ fun ManagerAdminScreen(
             add("Live Temp Logs")
             add("Manuals & Edit")
             add("AI Advisor")
+            add("Reports & Print")
             if (isAdmin) add("Access Control")
         }
     }
@@ -168,6 +179,15 @@ fun ManagerAdminScreen(
 
     val stateInfo = remember(selectedStateCode) {
         StateRegulationsRepository.getStateByCode(selectedStateCode)
+    }
+    val printMeta = remember(currentUser?.name, currentUser?.facilityName, currentUser?.id, currentUser?.role, stateInfo) {
+        PrintDocumentContext(
+            facilityName = currentUser?.facilityName?.takeUnless { it == "[enter facility name here]" }
+                ?.ifBlank { "Dietary Department" } ?: "Dietary Department",
+            preparedByName = currentUser?.name ?: "Dietary Manager",
+            preparedByRole = currentUser?.accessRoleLabel ?: "Manager",
+            stateInfo = stateInfo
+        )
     }
 
     var facilityNameInput by remember(currentUser?.facilityName) {
@@ -312,7 +332,23 @@ fun ManagerAdminScreen(
                                 Spacer(modifier = Modifier.height(10.dp))
                                 OutlinedButton(
                                     onClick = {
-                                        onShowFeedback("Audit Summary Report generated. All logs archived for ${stateInfo.agencyAcronym} review.")
+                                        val html = DietaryPrintHelper.buildComplianceAuditHtml(
+                                            meta = printMeta,
+                                            tempLogs = tempLogs,
+                                            sanitationLogs = sanitationLogs,
+                                            dishMachineLogs = dishMachineLogs,
+                                            cleaningTasks = cleaningTasks,
+                                            shiftRequests = shiftRequests
+                                        )
+                                        DietaryPrintHelper.printHtmlDocument(
+                                            context = context,
+                                            jobName = "${stateInfo.agencyAcronym} Inspection Quality Report",
+                                            htmlContent = html,
+                                            onStarted = {
+                                                onShowFeedback("Opened print preview for ${stateInfo.agencyAcronym} Inspection Quality Report.")
+                                            },
+                                            onError = { msg -> onShowFeedback(msg) }
+                                        )
                                     },
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 ) {
@@ -745,8 +781,29 @@ fun ManagerAdminScreen(
                     }
                 }
 
-                // TAB 6: User Access Control (Admin Account Only)
-                6 -> if (isAdmin) {
+                // TAB 6: Reports & Print Center (Manager & Admin Accounts)
+                6 -> {
+                    adminReportsTabContent(
+                        context = context,
+                        printMeta = printMeta,
+                        selectedCategory = selectedReportCategory,
+                        onSelectCategory = { selectedReportCategory = it },
+                        allUsers = allUsers,
+                        tempLogs = tempLogs,
+                        sanitationLogs = sanitationLogs,
+                        dishMachineLogs = dishMachineLogs,
+                        cleaningTasks = cleaningTasks,
+                        shiftRequests = shiftRequests,
+                        openShifts = openShifts,
+                        workSchedules = workSchedules,
+                        webinars = webinars,
+                        regulations = regulations,
+                        onShowFeedback = onShowFeedback
+                    )
+                }
+
+                // TAB 7: User Access Control (Admin Account Only)
+                7 -> if (isAdmin) {
                     adminAccessControlTabContent(
                         allUsers = allUsers,
                         accessPolicy = accessPolicy,
@@ -984,7 +1041,7 @@ fun AdminAddEmployeeDialog(
 ) {
     var nameInput by remember { mutableStateOf("") }
     var titleInput by remember { mutableStateOf("Dietary Aide") }
-    var pinInput by remember { mutableStateOf("5566") }
+    var pinInput by remember { mutableStateOf("1234") }
     var shiftInput by remember { mutableStateOf("AM Shift (6:00 AM - 2:30 PM)") }
     val pinValid = pinInput.filter { it.isDigit() }.length in 4..6
 

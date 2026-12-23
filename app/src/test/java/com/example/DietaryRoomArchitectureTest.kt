@@ -258,14 +258,18 @@ class DietaryRoomArchitectureTest {
     }
 
     @Test
-    fun `test flat black carbon fiber salmon pink translucent teal theme and 12pt condensed font`() {
+    fun `test gray teal theme salmon pink translucent teal and 13pt default font`() {
         assertEquals(12f, com.example.ui.theme.BASE_BODY_FONT_PT, 0.01f)
+        assertEquals(13f, com.example.ui.theme.BASE_BODY_FONT_PT * com.example.ui.components.DEFAULT_FONT_ZOOM_SCALE, 0.01f)
         assertEquals(12f, com.example.ui.theme.Typography.bodyLarge.fontSize.value, 0.01f)
         assertEquals(12f, com.example.ui.theme.Typography.bodyMedium.fontSize.value, 0.01f)
 
-        // Flat black background should have very low luminance
+        // White-blended light gray-teal background has green/blue > red and lighter luminance
         val bg = com.example.ui.theme.DietaryFlatBlackBg
-        assertTrue("Flat black background must be dark", bg.red < 0.1f && bg.green < 0.1f && bg.blue < 0.1f)
+        assertTrue(
+            "Gray-teal background must have green and blue higher than red and be lightened with white",
+            bg.green > bg.red && bg.blue > bg.red && bg.red in 0.35f..0.75f
+        )
 
         // Salmon pink title accent has strong red/pink channel
         val salmon = com.example.ui.theme.DietarySalmonPink
@@ -403,8 +407,8 @@ class DietaryRoomArchitectureTest {
         assertEquals(UserRole.MANAGER, manager!!.role)
         assertEquals(UserRole.MANAGER, admin!!.role)
         assertTrue("Manager and Admin IDs must differ", manager.id != admin.id)
-        assertTrue("Manager and Admin PINs must differ", manager.pin != admin.pin)
         assertTrue("Manager and Admin passwords must differ", manager.password != admin.password)
+        assertTrue("All preloaded accounts must default to PIN 1234", PreloadedData.users.all { it.pin == "1234" })
     }
 
     @Test
@@ -445,6 +449,102 @@ class DietaryRoomArchitectureTest {
         assertTrue(restrictedEmpPolicy.hasCustomOverride(emp1.id))
         assertFalse(restrictedEmpPolicy.hasCustomOverride(emp2.id))
     }
+
+    @Test
+    fun `test printable reports education and manuals html generation and escaping`() {
+        val stateInfo = com.example.data.model.StateRegulationsRepository.getStateByCode("IA")
+        val meta = com.example.util.PrintDocumentContext(
+            facilityName = "Oakridge <Care> & Dietary",
+            preparedByName = "Sarah Jenkins",
+            preparedByRole = "Manager",
+            stateInfo = stateInfo
+        )
+
+        val auditHtml = com.example.util.DietaryPrintHelper.buildComplianceAuditHtml(
+            meta = meta,
+            tempLogs = PreloadedData.initialTempLogs,
+            sanitationLogs = PreloadedData.initialSanitationLogs,
+            dishMachineLogs = PreloadedData.initialDishMachineLogs,
+            cleaningTasks = PreloadedData.initialCleaningTasks,
+            shiftRequests = PreloadedData.initialShiftRequests
+        )
+        assertTrue(auditHtml.contains("Compliance Audit Summary Report"))
+        assertTrue(auditHtml.contains("Oakridge &lt;Care&gt; &amp; Dietary"))
+        assertFalse("Raw HTML tag must be escaped", auditHtml.contains("Oakridge <Care>"))
+        assertTrue(auditHtml.contains(stateInfo.agencyAcronym))
+
+        val maliciousTemp = com.example.data.model.TemperatureLog(
+            logType = TempLogType.REFRIGERATOR,
+            itemOrUnitName = "<script>alert(1)</script>Cooler",
+            temperatureF = 38.0,
+            safeMinF = null,
+            safeMaxF = 40.0,
+            isOutOfRange = false,
+            loggedByStaffName = "Employee 1",
+            loggedByStaffId = "cook_marcus",
+            mealOrShiftPeriod = "Breakfast"
+        )
+        val tempHtml = com.example.util.DietaryPrintHelper.buildTemperatureReportHtml(meta, listOf(maliciousTemp))
+        assertFalse(tempHtml.contains("<script>"))
+        assertTrue(tempHtml.contains("&lt;script&gt;alert(1)&lt;/script&gt;Cooler"))
+
+        val eduHtml = com.example.util.DietaryPrintHelper.buildEducationPacketHtml(
+            meta = meta,
+            webinars = PreloadedData.sampleWebinars
+        )
+        assertTrue(eduHtml.contains("Staff Education &amp; CEU Training Packet") || eduHtml.contains("Staff Education & CEU Training Packet"))
+        assertTrue(
+            eduHtml.contains(
+                com.example.util.DietaryPrintHelper.escapeHtml(PreloadedData.sampleWebinars.first().title)
+            )
+        )
+
+        val binderHtml = com.example.util.DietaryPrintHelper.buildManualsBinderHtml(
+            meta = meta,
+            regulations = PreloadedData.initialRegulations
+        )
+        assertTrue(binderHtml.contains("Table of Contents"))
+        assertTrue(binderHtml.contains(PreloadedData.initialRegulations.first().codeReference))
+
+        val stateHtml = com.example.util.DietaryPrintHelper.buildStateQuickReferenceHtml(meta)
+        assertTrue(stateHtml.contains(stateInfo.stateName))
+        assertTrue(stateHtml.contains(stateInfo.ltcDietaryRuleRef))
+
+        assertTrue("Seeded dish machine logs must stay cleared", PreloadedData.initialDishMachineLogs.isEmpty())
+        assertTrue(
+            "Seeded Shift Coverage chat messages must be cleared",
+            PreloadedData.initialChatMessages.none { it.channel == "Shift Coverage" }
+        )
+    }
+
+    @Test
+    fun `test webinar catalog has watchable slides and valid quizzes for every topic`() {
+        val webinars = PreloadedData.sampleWebinars
+        val categories = com.example.data.local.WebinarCatalogData.categories
+        assertEquals(4, categories.size)
+        assertEquals(12, webinars.size)
+
+        categories.forEach { topic ->
+            val topicWebinars = webinars.filter { it.category == topic }
+            assertEquals("Topic '$topic' must have 3 webinars", 3, topicWebinars.size)
+            topicWebinars.forEach { web ->
+                assertTrue("Webinar ${web.id} must have >= 3 watchable slides", web.slides.size >= 3)
+                assertTrue("Webinar ${web.id} must have >= 3 quiz questions", web.quizQuestions.size >= 3)
+                web.slides.forEach { slide ->
+                    assertTrue(slide.title.isNotBlank())
+                    assertTrue(slide.keyPoints.isNotEmpty())
+                    assertTrue(slide.narration.isNotBlank())
+                }
+                web.quizQuestions.forEach { q ->
+                    assertTrue(q.question.isNotBlank())
+                    assertTrue(q.options.size >= 3)
+                    assertTrue("Valid answer index required for ${q.id}", q.correctIndex in q.options.indices)
+                    assertTrue(q.explanation.isNotBlank())
+                }
+            }
+        }
+    }
 }
+
 
 
